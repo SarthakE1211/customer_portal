@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -54,13 +55,21 @@ export class WorkOrderReportComponent implements OnInit, OnDestroy {
 
   private sub?: Subscription;
 
-  constructor(private data: DataService, private toast: ToastService) {
+  constructor(private data: DataService, private toast: ToastService, private route: ActivatedRoute) {
     const today = new Date();
     this.to = isoDate(today);
     this.from = isoDate(new Date(today.getFullYear(), today.getMonth() - 6, 1));
   }
 
   ngOnInit(): void {
+    // Menu links open the report pre-filtered: ?stage=created,ongoing&tech=__assigned
+    this.route.queryParamMap.subscribe(q => {
+      const valid: StageKey[] = ['created', 'accepted', 'rejected', 'scheduled', 'ongoing', 'completed', 'cancelled'];
+      this.stages = (q.get('stage') || '').split(',').filter((x): x is StageKey => valid.includes(x as StageKey));
+      this.tech = q.get('tech') || '';
+      this.page = 1;
+      if (!this.loading) this.apply();
+    });
     this.sub = this.data.watch().subscribe({
       next: d => {
         this.loading = false;

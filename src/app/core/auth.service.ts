@@ -49,6 +49,7 @@ export class AuthService {
       return { kind: 'error', message: 'This account cannot sign in to the customer portal. Please use the Vantage console.' };
     }
     if (res.trustedDeviceToken) this.session.trustedDeviceToken = res.trustedDeviceToken;
+    this.data.clear();
     this.session.start({
       token: payload.token,
       kind: 'staff',

@@ -53,17 +53,13 @@
   </div>
 
   <!-- Saved reports -->
-  <div class="saved" *ngIf="saved.length">
-    <span class="lbl">Saved</span>
-    <button type="button" class="savedchip" *ngFor="let s of saved" (click)="applySaved(s)">{{ s.name }}
-      <span class="x-sm" role="button" aria-label="Remove saved report" (click)="removeSaved(s, $event)">×</span></button>
-  </div>
 
   <!-- Filters -->
   <section class="panel filters" aria-label="Filters">
     <div class="f"><label for="period">Period</label>
       <select id="period" class="sel period" [(ngModel)]="F.period" (ngModelChange)="render()">
-        <option *ngFor="let o of periodOptions" [value]="o.v">{{ o.l }}</option>
+        <optgroup label="Rolling"><option *ngFor="let o of rollingOptions" [value]="o.v">{{ o.l }}</option></optgroup>
+        <optgroup label="Calendar" *ngIf="calendarOptions.length"><option *ngFor="let o of calendarOptions" [value]="o.v">{{ o.l }}</option></optgroup>
         <optgroup label="Single month">
           <option *ngFor="let m of months" [value]="m">{{ monthLabel(m) }}</option>
         </optgroup>
@@ -78,15 +74,19 @@
     <div class="f"><label for="state">State</label>
       <select id="state" class="sel" [(ngModel)]="F.state" (ngModelChange)="render()">
         <option value="">All states</option>
-        <option *ngFor="let s of states" [value]="s.name">{{ s.name }}</option>
+        <option *ngFor="let s of states" [value]="s.name">{{ s.name }} ({{ stateCounts[s.name] || 0 }})</option>
       </select>
     </div>
     <div class="f"><label for="city">City contains</label><input id="city" class="txt" [(ngModel)]="F.city" (ngModelChange)="render()" placeholder="e.g. Columbus"></div>
     <div class="f"><span class="lbl">Priority</span>
       <div class="chips"><button type="button" class="chip" *ngFor="let p of PRIO; let i = index" [attr.aria-pressed]="F.prio.includes(i)" (click)="togglePrio(i)">{{ p.k }}</button></div>
     </div>
-    <div class="foot"><span class="count"><b>{{ nf(rows.length) }}</b> tickets match</span><button type="button" class="link" (click)="reset()">Reset filters</button></div>
+    <div class="foot"><span class="count"><b>{{ nf(rows.length) }}</b> tickets match</span><span class="datanote" *ngIf="dataNote">{{ dataNote }}</span><button type="button" class="link" (click)="reset()">Reset filters</button></div>
   </section>
+  <div class="savedbar" *ngIf="saved.length">
+    <span>Saved reports</span>
+    <span class="svchip" *ngFor="let s of saved"><button type="button" (click)="applySaved(s)" title="Open this saved report">{{ s.name }}</button><button type="button" (click)="removeSaved(s, $event)" [attr.aria-label]="'Delete ' + s.name">×</button></span>
+  </div>
 
   <div class="panel empty" *ngIf="loading">Loading your work orders…</div>
   <div class="panel empty" *ngIf="error"><b>Could not load work orders</b><br>{{ error }}</div>
@@ -96,8 +96,8 @@
     <section class="panel" *ngIf="show.health" aria-labelledby="hH">
       <div class="sec-title"><h2 id="hH">Project health</h2></div>
       <div class="tiles">
-        <button type="button" class="tile {{ t.cls }}" *ngFor="let t of tiles" [attr.aria-pressed]="F.status === t.s" (click)="toggleStatus(t.s)">
-          <span class="h">{{ t.s }} <small>{{ t.p }}</small></span><span class="v">{{ nf(t.n) }}</span>
+        <button type="button" class="tile {{ t.cls }}" *ngFor="let t of tiles" [attr.aria-pressed]="!!t.s && F.status === t.s" (click)="toggleStatus(t.s)">
+          <span class="h">{{ t.label }} <small>{{ t.p }}</small></span><span class="v">{{ nf(t.n) }}</span>
         </button>
       </div>
     </section>
@@ -110,6 +110,7 @@
         <button role="tab" type="button" [attr.aria-selected]="sTab === 'mom'" (click)="setSTab('mom')">Month on month SLA</button>
         <button role="tab" type="button" [attr.aria-selected]="sTab === 'prio'" (click)="setSTab('prio')">SLA by priority</button>
         <button role="tab" type="button" [attr.aria-selected]="sTab === 'mix'" (click)="setSTab('mix')">Priority mix</button>
+        <button role="tab" type="button" [attr.aria-selected]="sTab === 'fail'" (click)="setSTab('fail')">SLA breach details</button>
       </div>
       <div class="tabbody" role="tabpanel">
         <div class="empty" *ngIf="!sla">No tickets match these filters.</div>
@@ -123,7 +124,7 @@
               </div>
             </div>
             <div class="split">
-              <div class="viz"><h3>SLA % by month</h3><div class="svgbox" [innerHTML]="v.line"></div></div>
+              <div class="viz"><h3>SLA % by month</h3><div class="svgbox" [innerHTML]="v.line" (click)="onChartClick($event)"></div></div>
               <div class="viz"><h3>SLA % by priority</h3>
                 <div class="hbars">
                   <div class="hb" *ngFor="let b of v.bars" role="button" tabindex="0" (click)="onlyPrio(b.i)" (keydown.enter)="onlyPrio(b.i)">
@@ -136,12 +137,15 @@
             </div>
           </ng-container>
 
+          <ng-container *ngIf="v.tab === 'ov'"><ng-container *ngTemplateOutlet="drillTpl"></ng-container></ng-container>
           <ng-container *ngIf="v.tab === 'mom'">
+            <div class="cards"><ng-container *ngTemplateOutlet="cardsTpl; context: { $implicit: v.cards }"></ng-container></div>
             <div class="split">
-              <div class="viz"><h3>Met vs breached per month</h3><div class="svgbox" [innerHTML]="v.stack"></div>
+              <div class="viz"><h3>Met vs breached per month</h3><div class="svgbox" [innerHTML]="v.stack" (click)="onChartClick($event)"></div>
                 <ng-container *ngTemplateOutlet="legendTpl; context: { $implicit: v.legend }"></ng-container></div>
-              <div class="viz"><h3>SLA % trend</h3><div class="svgbox" [innerHTML]="v.line"></div></div>
+              <div class="viz"><h3>SLA % trend</h3><div class="svgbox" [innerHTML]="v.line" (click)="onChartClick($event)"></div></div>
             </div>
+            <ng-container *ngTemplateOutlet="drillTpl"></ng-container>
             <div class="tblwrap"><table>
               <thead><tr><th class="l">Month</th><th>Total tickets</th><th>SLA met</th><th>SLA breached</th><th>SLA %</th><th>Change vs prior (pts)</th><th>Breach rate</th></tr></thead>
               <tbody>
@@ -152,6 +156,43 @@
               </tbody>
             </table></div>
             <p class="note">SLA % = tickets resolved within SLA ÷ total tickets.</p>
+          </ng-container>
+
+          <ng-container *ngIf="v.tab === 'fail'">
+            <div class="tabtools"><span class="muted-sm">Tickets closed within SLA that you still count as a failure · flag them from the Completed tickets list</span></div>
+            <div class="cards"><ng-container *ngTemplateOutlet="cardsTpl; context: { $implicit: v.cards }"></ng-container></div>
+            <div class="split">
+              <div class="viz"><h3>Failures per month</h3><div class="svgbox" [innerHTML]="v.stack" (click)="onChartClick($event)"></div>
+                <ng-container *ngTemplateOutlet="legendTpl; context: { $implicit: v.legend }"></ng-container></div>
+              <div class="viz"><h3>Failures by reason</h3>
+                <div class="hbars">
+                  <div class="hb wide-nm" *ngFor="let x of v.reasons"><span class="nm">{{ x.r }}</span>
+                    <span class="bar"><span [ngStyle]="{ width: x.width + '%', background: 'var(' + x.c + ')' }"></span></span><span class="n">{{ x.n }}</span></div>
+                </div>
+              </div>
+            </div>
+            <ng-container *ngTemplateOutlet="drillTpl"></ng-container>
+            <div class="tblwrap"><table>
+              <thead><tr><th class="l">Month</th><th>Completed</th><th>Failures</th><th>Failure rate</th><th>Within SLA but failed</th><th>Reported SLA %</th><th>SLA % after failures</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let r of v.rows"><td class="l month">{{ r.label }}</td><td [class.z]="!r.done">{{ r.done || '–' }}</td><td [class.z]="!r.f">{{ r.f || '–' }}</td>
+                  <td>{{ r.rate }}</td><td [class.z]="!r.inSla">{{ r.inSla || '–' }}</td><td>{{ r.rep }}</td><td>{{ r.adj }}</td></tr>
+                <tr class="total"><td class="l">Total</td><td>{{ nf(v.total.done) }}</td><td>{{ v.total.f }}</td><td>{{ v.total.rate }}</td><td>{{ v.total.inSla }}</td><td>{{ v.total.rep }}</td><td>{{ v.total.adj }}</td></tr>
+              </tbody>
+            </table></div>
+            <ng-container *ngIf="v.list.length; else noFail">
+              <div class="tblwrap"><table>
+                <thead><tr><th class="l">Work order</th><th class="l">Closed</th><th class="l">Account</th><th class="l">City</th><th class="l">State</th><th class="l">Priority</th><th class="l">SLA</th><th class="l">Failure reason</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let x of v.list"><td class="l mono strong">{{ x.t.id }}</td><td class="l">{{ fmtDate(x.t.visit) }}</td><td class="l">{{ x.t.customer }}</td>
+                    <td class="l">{{ x.t.city }}</td><td class="l">{{ x.t.state }}</td><td class="l">{{ x.t.pr }}</td>
+                    <td class="l"><span [class.slabad]="!x.t.slaMet" [class.slaok]="x.t.slaMet">{{ x.t.slaMet ? 'Within SLA' : 'Breached' }}</span></td>
+                    <td class="l">{{ x.reason }}</td><td><button type="button" class="flagbtn on" (click)="openFlag(x.t, $event)">Edit</button></td></tr>
+                </tbody>
+              </table></div>
+              <div class="more" *ngIf="v.flCount > 10"><button class="btn" type="button" (click)="failAll = !failAll; render()">{{ failAll ? 'Show less' : 'Show all ' + v.flCount + ' failed tickets' }}</button></div>
+            </ng-container>
+            <ng-template #noFail><div class="empty">No failures flagged in this selection.</div></ng-template>
           </ng-container>
 
           <ng-container *ngIf="v.tab === 'prio'">
@@ -214,8 +255,9 @@
           <ng-container *ngIf="v.tab === 'types'">
             <div class="tabtools"><span class="muted-sm">{{ v.summary }}</span></div>
             <div class="cards"><ng-container *ngTemplateOutlet="cardsTpl; context: { $implicit: v.cards }"></ng-container></div>
-            <div class="viz"><h3>Visits per month by type</h3><div class="svgbox wide" [innerHTML]="v.stack"></div>
+            <div class="viz"><h3>Visits per month by type</h3><div class="svgbox wide" [innerHTML]="v.stack" (click)="onChartClick($event)"></div>
               <ng-container *ngTemplateOutlet="legendTpl; context: { $implicit: v.legend }"></ng-container></div>
+            <ng-container *ngTemplateOutlet="drillTpl"></ng-container>
             <div class="tblwrap"><table>
               <thead><tr><th class="l">Month</th><th *ngFor="let t of TYPES">{{ t.k }}</th><th>Total visits</th><th>Avg visit time</th><th>Full-day visits</th></tr></thead>
               <tbody>
@@ -228,8 +270,9 @@
 
           <ng-container *ngIf="v.tab === 'sum'">
             <div class="cards"><ng-container *ngTemplateOutlet="cardsTpl; context: { $implicit: v.cards }"></ng-container></div>
-            <div class="viz"><h3>Dispatch visits per month</h3><div class="svgbox wide" [innerHTML]="v.stack"></div>
+            <div class="viz"><h3>Dispatch visits per month</h3><div class="svgbox wide" [innerHTML]="v.stack" (click)="onChartClick($event)"></div>
               <ng-container *ngTemplateOutlet="legendTpl; context: { $implicit: v.legend }"></ng-container></div>
+            <ng-container *ngTemplateOutlet="drillTpl"></ng-container>
             <div class="tblwrap"><table>
               <thead><tr><th class="l">Month</th><th>Dispatch visits</th><th>% of total</th><th>Change vs prior</th><th>% change</th><th class="bl" *ngFor="let p of PRIO">{{ p.k }}</th></tr></thead>
               <tbody>
@@ -253,8 +296,9 @@
                   </div>
                 </div>
               </div>
-              <div class="viz"><h3>Visits per month</h3><div class="svgbox" [innerHTML]="v.perMonth"></div></div>
+              <div class="viz"><h3>Visits per month</h3><div class="svgbox" [innerHTML]="v.perMonth" (click)="onChartClick($event)"></div></div>
             </div>
+            <ng-container *ngTemplateOutlet="drillTpl"></ng-container>
             <div class="tabtools">
               <span class="muted-sm">{{ v.count }} {{ v.isCity ? 'cities' : 'states' }} ranked highest to lowest · stronger shading means more visits</span>
               <label><span class="lbl">Show</span>
@@ -293,8 +337,9 @@
     </section>
 
     <!-- Tickets -->
-    <section class="panel" *ngIf="show.tickets">
-      <div class="ph"><div><h2>Tickets</h2><p class="sub-note">{{ tkNote }}</p></div>
+    <section class="panel" *ngIf="show.tickets" id="tkSec">
+      <div class="ph"><div><h2>Tickets</h2><p class="sub-note">{{ tkNote }}</p>
+        <p class="tkabout">Every work order raised in the period, one row per ticket · Dispatch = on-demand break-fix · Scheduled visit = planned visit · Backfill = engineer covering an onsite role</p></div>
         <div class="tabs">
           <button type="button" *ngFor="let s of STATUSES" [attr.aria-pressed]="tkTab === s" (click)="setTkTab(s)">
             <span class="sdot {{ s === 'Raised' ? 'raised' : s === 'Ongoing' ? 'ongoing' : s === 'Completed' ? 'done' : 'cancel' }}"></span>{{ s }} <span class="cnt">{{ nf(tkCounts[s]) }}</span>
@@ -304,7 +349,7 @@
       <div class="tblwrap">
         <table *ngIf="tkList.length; else noTk">
           <thead><tr><th class="l">Work order</th><th class="l">Visit type</th><th class="l">{{ tkTab === 'Completed' ? 'Visit date' : 'Raised on' }}</th><th class="l">Priority</th>
-            <th class="l">City</th><th class="l">State</th><th class="l">Region</th><th>{{ tkTab === 'Completed' ? 'Visit time' : 'Age' }}</th></tr></thead>
+            <th class="l">City</th><th class="l">State</th><th class="l">Region</th><th>{{ tkTab === 'Completed' ? 'Visit time' : 'Age' }}</th><th class="l" *ngIf="tkTab === 'Completed'">Customer failure</th></tr></thead>
           <tbody>
             <tr *ngFor="let t of tkList" class="click" (click)="openTicket(t)" [attr.title]="'Open ' + t.id">
               <td class="l mono strong">{{ t.id }}<span class="note-chip" *ngIf="t.clientTicket">{{ t.clientTicket }}</span></td>
@@ -313,12 +358,29 @@
               <td class="l"><span class="pdot" [ngStyle]="{ background: 'var(' + PRIO[prioOf(t)].c + ')' }"></span>{{ t.pr }} · {{ PRIO[prioOf(t)].n }}</td>
               <td class="l">{{ t.city }}</td><td class="l">{{ t.state }}</td><td class="l">{{ t.region }}</td>
               <td>{{ tkTab === 'Completed' ? hrs(t.hours) : t.age + 'd' }}</td>
+              <td class="l" *ngIf="tkTab === 'Completed'"><button type="button" class="flagbtn" [class.on]="!!failures[t.id]" (click)="openFlag(t, $event)"
+                [attr.title]="failures[t.id] ? failures[t.id].reason : 'Flag this ticket as a failure'">{{ failures[t.id] ? 'Failure · edit' : 'Mark as failure' }}</button></td>
             </tr>
           </tbody>
         </table>
         <ng-template #noTk><div class="empty">No {{ tkTab.toLowerCase() }} tickets match these filters.</div></ng-template>
       </div>
-      <div class="more" *ngIf="tkAll.length > tkShow"><button class="btn" type="button" (click)="tkShow = tkShow + 10">Show 10 more</button></div>
+      <div class="pager tkpager" *ngIf="tkAll.length > 10">
+        <span>Showing <b>{{ nf(tkFrom + 1) }}–{{ nf(tkFrom + tkList.length) }}</b> of <b>{{ nf(tkAll.length) }}</b></span>
+        <div class="pgnums" *ngIf="!tkShowAll">
+          <button type="button" [disabled]="tkPage <= 1" (click)="goTkPage(tkPage - 1)" aria-label="Previous page">‹ Prev</button>
+          <ng-container *ngFor="let n of tkNums">
+            <span class="gap" *ngIf="n === null">…</span>
+            <button type="button" *ngIf="n !== null" [attr.aria-current]="n === tkPage ? 'page' : 'false'" (click)="goTkPage(n)">{{ n }}</button>
+          </ng-container>
+          <button type="button" [disabled]="tkPage >= tkPages" (click)="goTkPage(tkPage + 1)" aria-label="Next page">Next ›</button>
+        </div>
+        <div class="pgright">
+          <label *ngIf="!tkShowAll"><span class="lbl">Rows</span>
+            <select class="sel sm" [ngModel]="tkShow" (ngModelChange)="setTkSize($event)"><option [ngValue]="10">10</option><option [ngValue]="25">25</option><option [ngValue]="50">50</option></select></label>
+          <button class="btn" type="button" (click)="toggleTkAll()">{{ tkShowAll ? 'Show less' : 'Show all' }}</button>
+        </div>
+      </div>
     </section>
   </ng-container>
 </main>
@@ -327,6 +389,29 @@
   <div class="card" *ngFor="let c of cards" [class.good]="c.cls === 'good'" [class.bad]="c.cls === 'bad'">
     <span class="k"><i *ngIf="c.dot" [ngStyle]="{ background: 'var(' + c.dot + ')' }"></i>{{ c.k }}</span>
     <span class="v">{{ c.v }}</span><span class="s">{{ c.s }}</span>
+  </div>
+</ng-template>
+<ng-template #drillTpl>
+  <div class="viz drill" id="drillBox" *ngIf="drill as d">
+    <div class="dh"><div><h3>{{ d.label }} · account-wise details</h3><p>{{ nf(d.n) }} visits in {{ d.label }} with the current filters</p></div>
+      <button class="btn" type="button" style="height:34px" (click)="closeDrill()">Close details</button></div>
+    <div class="empty" *ngIf="!d.n">No visits recorded in {{ d.label }}.</div>
+    <ng-container *ngIf="d.n">
+      <div class="tblwrap"><table>
+        <thead><tr><th class="l">Account</th><th>Visits</th><th>% of month</th><th class="bl" *ngFor="let t of TYPES">{{ t.k }}</th>
+          <th *ngFor="let p of PRIO; let i = index" [class.bl]="i === 0">{{ p.k }}</th><th class="bl">Avg visit time</th><th>SLA %</th><th>Failures</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let a of d.rows"><td class="l month"><span class="pdot" [ngStyle]="{ background: 'var(' + a.c + ')' }"></span>{{ a.name }}</td>
+            <td class="tot">{{ a.n || '–' }}</td><td>{{ a.share }}</td>
+            <td class="bl" *ngFor="let n of a.types" [class.z]="!n">{{ n || '–' }}</td>
+            <td *ngFor="let n of a.prio; let i = index" [class.bl]="i === 0" [class.z]="!n">{{ n || '–' }}</td>
+            <td class="bl">{{ a.avg }}</td><td>{{ a.sla }}</td><td>{{ a.fail || '–' }}</td></tr>
+          <tr class="total"><td class="l">Total</td><td>{{ nf(d.total.n) }}</td><td>100.0%</td><td class="bl" *ngFor="let n of d.total.types">{{ n }}</td>
+            <td *ngFor="let n of d.total.prio; let i = index" [class.bl]="i === 0">{{ n }}</td><td class="bl">{{ d.total.avg }}</td><td>{{ d.total.sla }}</td><td>{{ d.total.fail }}</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Busiest sites in {{ d.label }}: <ng-container *ngFor="let c of d.cities; let last = last"><b>{{ c[0] }}</b> ({{ c[1] }}){{ last ? '' : ' · ' }}</ng-container></p>
+    </ng-container>
   </div>
 </ng-template>
 <ng-template #legendTpl let-legend>
@@ -360,4 +445,73 @@
     </div>
     <footer><button class="btn" type="button" (click)="saveOpen = false">Cancel</button><button class="btn primary" type="submit">Save report</button></footer>
   </form>
+</div>
+
+<!-- Mark as failure -->
+<div class="overlay" *ngIf="flagT as t" (click)="flagT = null">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Mark as failure" (click)="$event.stopPropagation()">
+    <header><div><h2>{{ failures[t.id] ? 'Edit failure' : 'Mark as failure' }}</h2><p>{{ t.id }} · {{ t.city }}, {{ t.stateCode }} · closed {{ t.slaMet ? 'within SLA' : 'after SLA' }}</p></div>
+      <button class="x" type="button" (click)="flagT = null" aria-label="Close">×</button></header>
+    <div class="form">
+      <div class="f"><label for="flR">Failure reason</label>
+        <select id="flR" class="sel" [(ngModel)]="flagReason"><option *ngFor="let r of FAIL_REASONS" [value]="r">{{ r }}</option></select></div>
+      <div class="f"><label for="flN">Note (optional)</label><textarea id="flN" class="txt area" [(ngModel)]="flagNote" placeholder="What went wrong after the visit"></textarea></div>
+      <p class="note">Failures are counted in SLA Dashboard → Failure count, even when the ticket was closed within SLA.</p>
+    </div>
+    <footer>
+      <button class="btn" type="button" *ngIf="failures[t.id]" (click)="saveFlag(true)">Remove failure</button>
+      <button class="btn" type="button" *ngIf="!failures[t.id]" (click)="flagT = null">Cancel</button>
+      <button class="btn primary" type="button" (click)="saveFlag()">{{ failures[t.id] ? 'Save' : 'Mark as failure' }}</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Scheduled reports -->
+<div class="overlay" *ngIf="schedOpen === 'list'" (click)="schedOpen = ''">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Scheduled reports" (click)="$event.stopPropagation()">
+    <header><div><h2>Scheduled reports</h2><p>Reports sent with the filters that were set when you scheduled them</p></div>
+      <button class="x" type="button" (click)="schedOpen = ''" aria-label="Close">×</button></header>
+    <div class="form">
+      <div class="slist">
+        <div class="sitem" *ngFor="let s of schedules" [class.paused]="s.paused">
+          <div><b>{{ s.name }}</b><small>{{ freqText(s) }} at {{ s.time }} · {{ s.fmt.toUpperCase() }} · {{ s.ids.length }} report{{ s.ids.length > 1 ? 's' : '' }} · to {{ s.to.join(', ') }}</small>
+            <small>{{ s.paused ? 'Paused' : 'Next run ' + fmtDT(nextRun(s)) }}{{ s.last ? ' · last sent ' + fmtDT(s.last) : '' }}</small></div>
+          <div class="acts"><button class="btn" type="button" (click)="runSchedule(s)" [disabled]="exporting">Run now</button>
+            <button class="btn" type="button" (click)="togglePause(s)">{{ s.paused ? 'Resume' : 'Pause' }}</button>
+            <button class="btn" type="button" (click)="deleteSchedule(s)">Delete</button></div>
+        </div>
+      </div>
+    </div>
+    <footer><button class="btn" type="button" (click)="schedOpen = ''">Close</button><button class="btn primary" type="button" (click)="newSchedule()">New schedule</button></footer>
+  </div>
+</div>
+<div class="overlay" *ngIf="schedOpen === 'new'" (click)="schedOpen = ''">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Schedule report" (click)="$event.stopPropagation()">
+    <header><div><h2>Schedule report</h2><p>Sends the selected reports by email with the current filters</p></div>
+      <button class="x" type="button" (click)="schedOpen = ''" aria-label="Close">×</button></header>
+    <div class="form">
+      <div class="f"><label for="scName">Schedule name</label><input id="scName" class="txt" maxlength="60" [(ngModel)]="sch.name"></div>
+      <div class="row2">
+        <div class="f"><label for="scFreq">Frequency</label><select id="scFreq" class="sel" [(ngModel)]="sch.freq" (ngModelChange)="sch.day = $event === 'weekly' ? 1 : 1">
+          <option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div>
+        <div class="f" *ngIf="sch.freq !== 'daily'"><label for="scDay">Day</label><select id="scDay" class="sel" [(ngModel)]="sch.day">
+          <option *ngFor="let d of schDays()" [ngValue]="d.v">{{ d.l }}</option></select></div>
+      </div>
+      <div class="row2">
+        <div class="f"><label for="scTime">Time</label><input id="scTime" type="time" class="txt" [(ngModel)]="sch.time"></div>
+        <div class="f"><label for="scFmt">Format</label><select id="scFmt" class="sel" [(ngModel)]="sch.fmt"><option value="pdf">PDF</option><option value="pptx">PowerPoint</option><option value="csv">CSV</option></select></div>
+      </div>
+      <div class="row2">
+        <div class="f"><label for="scDet">Detail</label><select id="scDet" class="sel" [(ngModel)]="sch.det"><option value="summary">Summary</option><option value="full">Full detail</option></select></div>
+        <div class="f"><span class="lbl">Filters used</span><p class="note">{{ filterSummary() }}</p></div>
+      </div>
+      <div class="f"><label for="scTo">Send to</label><input id="scTo" class="txt" [(ngModel)]="sch.to" placeholder="name@company.com, another@company.com"></div>
+      <div class="f"><span class="lbl">Reports</span>
+        <div class="checks"><ng-container *ngFor="let g of EXPORT_GROUPS"><span class="g">{{ g[0] }}</span>
+          <label *ngFor="let r of g[1]"><input type="checkbox" [checked]="sch.ids.has(r[0])" (change)="toggleSchId(r[0])"> {{ r[1] }}</label></ng-container></div></div>
+      <div class="err" *ngIf="sch.err">{{ sch.err }}</div>
+      <p class="note" *ngIf="schedules.length">You have {{ schedules.length }} schedule{{ schedules.length > 1 ? 's' : '' }}. <button class="link" type="button" (click)="schedOpen = 'list'">Manage schedules</button></p>
+    </div>
+    <footer><button class="btn" type="button" (click)="schedOpen = ''">Cancel</button><button class="btn primary" type="button" (click)="saveSchedule()">Save schedule</button></footer>
+  </div>
 </div>

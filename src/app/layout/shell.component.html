@@ -1,30 +1,21 @@
-<!-- Header: logo and version, navigation, search, profile. -->
-<header class="top">
-  <a routerLink="/dashboard" class="brand" aria-label="Vantage home">
-    <img src="assets/Vantage_Logo.png" alt="Vantage">
-    <span class="ver">V{{ version }}</span>
-  </a>
-  <span class="divider hide-sm"></span>
-  <nav class="nav">
+<!-- Header: app bar from the dashboard design. -->
+<header class="appbar">
+  <a class="burger" routerLink="/menu" aria-label="Open menu list"><span></span></a>
+  <a routerLink="/dashboard" class="logo" aria-label="Vantage home"><img src="assets/Vantage_Logo.png" alt="Vantage"></a>
+  <div class="cust"><span>Customer</span><b>{{ session.session?.name || session.session?.email || (customerName$ | async) || '—' }}</b></div>
+  <nav class="topnav" aria-label="Main">
     <a routerLink="/dashboard" routerLinkActive="on">Dashboard</a>
     <a routerLink="/work-orders" routerLinkActive="on">Work orders</a>
     <a routerLink="/reports" routerLinkActive="on">Reports</a>
+    <a routerLink="/support" routerLinkActive="on">Support</a>
   </nav>
-
-  <div class="right">
-    <form class="search hide-sm" (ngSubmit)="runSearch()" role="search">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#79808C" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <input type="search" name="q" [(ngModel)]="search" placeholder="Search tickets, cities…" aria-label="Search work orders">
-    </form>
-    <button class="profile" type="button" (click)="openProfile()" [class.open]="drawerOpen" aria-label="Open profile">
-      <span class="avatar">{{ initials }}</span>
-      <span class="who hide-sm">
-        <b>{{ session.session?.name || session.session?.email }}</b>
-        <small>{{ (customerName$ | async) || 'Customer Side User' }}</small>
-      </span>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#79808C" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-  </div>
+  <div class="sp"></div>
+  <a class="newbtn" routerLink="/raise-ticket" aria-label="Raise a ticket">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Raise a ticket</span></a>
+  <button class="bell" type="button" aria-label="Notifications" title="Notifications">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+  </button>
+  <button class="avatar" type="button" (click)="openProfile()" [title]="session.session?.name || session.session?.email || 'Profile'" aria-label="Open profile">{{ initials }}</button>
 </header>
 
 <router-outlet></router-outlet>

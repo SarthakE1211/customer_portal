@@ -2,14 +2,14 @@ import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf, NgStyle, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DataService } from '../../core/data.service';
 import { lastTwelveMonths, monthLabel, monthShort } from '../../core/format';
 import { Priority, RemoteArea, StageKey, Ticket } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
-import { Series, lineChart, stackChart } from './charts';
+import { Drill, Series, lineChart, stackChart } from './charts';
 import { EXPORT_GROUPS, EXPORT_IDS, ExportReport, makeCSV, makePDF, makePPT, saveBlob } from './dashboard-export';
 
 /** The design's four ticket states, from the seven work order stages. */
@@ -37,12 +37,18 @@ const TYPES = [
   { k: 'Scheduled visit', c: '--c-sched' },
   { k: 'Backfill', c: '--c-backfill' }
 ];
+const FAIL_REASONS = ['Repeat visit within 7 days', 'Issue not fully resolved', 'Wrong or missing part', 'Engineer arrived late', 'Customer complaint after closure'];
+const FAIL_C = ['--p1', '--p2', '--p3', '--p4', '--c-sched'];
+const ACC_C = ['--c-dispatch', '--c-sched', '--c-backfill', '--p3', '--p1', '--p2'];
+interface Failure { reason: string; note: string; }
+interface Schedule { id: string; name: string; freq: 'monthly' | 'weekly' | 'daily'; day: number; time: string; fmt: 'pdf' | 'pptx' | 'csv'; det: 'summary' | 'full'; ids: string[]; to: string[]; f: Filters; paused: boolean; last?: number; }
+const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const typeOf = (t: Ticket) => /backfill/i.test(t.visitType) ? 2 : /sched/i.test(t.visitType) ? 1 : 0;
 const prioOf = (t: Ticket) => Math.max(0, PRIO.findIndex(p => p.k === t.pr));
 
 const SECTIONS = [
   { k: 'health', label: 'Project health', desc: 'Raised, ongoing, completed and cancelled tiles' },
-  { k: 'sla', label: 'SLA Dashboard', desc: 'Overview, month on month, by priority, priority mix' },
+  { k: 'sla', label: 'SLA Dashboard', desc: 'Overview, by priority, priority mix, month on month, failure count' },
   { k: 'trend', label: 'Trend analysis', desc: 'Visit types, monthly summary, by state and city' },
   { k: 'he', label: 'High effort areas', desc: 'Very remote dispatch locations' },
   { k: 'tickets', label: 'Tickets', desc: 'Work orders by status' }
@@ -105,9 +111,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
   F: Filters = this.blankFilters();
   rows: Ticket[] = [];
   base: Ticket[] = [];
-  tiles: { s: Status; n: number; p: string; cls: string }[] = [];
+  tiles: { s: Status | ''; label: string; n: number; p: string; cls: string }[] = [];
+  dataNote = '';
+  stateCounts: Record<string, number> = {};
 
-  sTab: 'ov' | 'mom' | 'prio' | 'mix' = 'ov';
+  sTab: 'ov' | 'prio' | 'mix' | 'mom' | 'fail' = 'ov';
+  readonly FAIL_REASONS = FAIL_REASONS;
+  failures: Record<string, Failure> = {};
+  failAll = false;
+  flagT: Ticket | null = null;
+  flagReason = FAIL_REASONS[0];
+  flagNote = '';
+  drillM: string | null = null;
+  drill: any = null;
+  schedules: Schedule[] = [];
+  schedOpen: '' | 'list' | 'new' = '';
+  sch = { name: '', freq: 'monthly' as Schedule['freq'], day: 1, time: '09:00', fmt: 'pdf' as Schedule['fmt'], det: 'summary' as Schedule['det'], to: '', ids: new Set<string>(EXPORT_IDS), err: '' };
   dTab: 'types' | 'sum' | 'state' | 'city' = 'types';
   topN = 15;
   sla: any = null;
@@ -117,6 +136,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   tkTab: Status = 'Raised';
   tkShow = 10;
+  tkPage = 1;
+  tkShowAll = false;
   tkCounts: Record<Status, number> = { Raised: 0, Ongoing: 0, Completed: 0, Cancelled: 0 };
   tkAll: Ticket[] = [];
 
@@ -140,6 +161,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     private toast: ToastService,
     private router: Router,
     private sanitizer: DomSanitizer,
+    private route: ActivatedRoute,
     session: SessionService
   ) {
     this.prefKey = 'cp_dash2_' + (session.session?.userId || '');
@@ -147,6 +169,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const sla = this.route.snapshot.queryParamMap.get('sla');
+    if (sla && ['ov', 'prio', 'mix', 'mom', 'fail'].includes(sla)) {
+      this.sTab = sla as any;
+      setTimeout(() => document.getElementById('sH')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+    }
     this.sub = this.data.watch().subscribe({
       next: d => {
         this.loading = false;
@@ -167,6 +194,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape') onEscape(): void {
     this.expOpen = this.customizeOpen = this.saveOpen = false;
+    this.flagT = null;
+    this.schedOpen = '';
   }
   @HostListener('document:click', ['$event']) onDocClick(ev: MouseEvent): void {
     if (this.expOpen && !(ev.target as HTMLElement).closest('.exp')) this.expOpen = false;
@@ -178,29 +207,42 @@ export class DashboardComponent implements OnInit, OnDestroy {
       const p = JSON.parse(localStorage.getItem(this.prefKey) || '{}');
       if (p.show) this.show = { ...this.show, ...p.show };
       if (Array.isArray(p.saved)) this.saved = p.saved;
+      if (p.failures) this.failures = p.failures;
+      if (Array.isArray(p.schedules)) this.schedules = p.schedules;
     } catch { /* private window */ }
   }
   private savePrefs(): void {
-    try { localStorage.setItem(this.prefKey, JSON.stringify({ show: this.show, saved: this.saved })); } catch { /* ignore */ }
+    try { localStorage.setItem(this.prefKey, JSON.stringify({ show: this.show, saved: this.saved, failures: this.failures, schedules: this.schedules })); } catch { /* ignore */ }
   }
   toggleSection(k: SectionKey): void { this.show[k] = !this.show[k]; this.savePrefs(); }
 
   // ---- Filters ---------------------------------------------------------------------------------
-  private blankFilters(): Filters { return { period: 'all', region: '', state: '', city: '', prio: [], status: '', q: '' }; }
-  get periodOptions(): { v: string; l: string }[] {
-    const first = monthLabel(this.months[0]), last = monthLabel(this.months[this.months.length - 1]);
-    return [
-      { v: 'all', l: `All 12 months (${first} – ${last})` },
-      { v: 'l6', l: 'Last 6 months' },
-      { v: 'l3', l: 'Last 3 months' }
-    ];
+  private blankFilters(): Filters { return { period: 'l12', region: '', state: '', city: '', prio: [], status: '', q: '' }; }
+  private range(ms: string[]): string { return ms.length ? monthLabel(ms[0]) + (ms.length > 1 ? ' – ' + monthLabel(ms[ms.length - 1]) : '') : ''; }
+  /** Month keys for a period preset; null when the period is a single month key. */
+  private periodMonths(p: string): string[] | null {
+    const ms = this.months, year = ms[ms.length - 1].slice(0, 4);
+    if (p === 'l12' || p === 'all') return ms;
+    if (p === 'l6') return ms.slice(-6);
+    if (p === 'l3') return ms.slice(-3);
+    if (p === 'ytd') return ms.filter(m => m.startsWith(year));
+    const q = /^q([1-4])$/.exec(p);
+    if (q) { const a = (+q[1] - 1) * 3; return ms.filter(m => m.startsWith(year) && +m.slice(5) > a && +m.slice(5) <= a + 3); }
+    return null;
+  }
+  get rollingOptions(): { v: string; l: string }[] {
+    return [['l12', 'Last 12 months'], ['l6', 'Last 6 months'], ['l3', 'Last 3 months']].map(([v, l]) => ({ v, l: `${l} (${this.range(this.periodMonths(v)!)})` }));
+  }
+  get calendarOptions(): { v: string; l: string }[] {
+    const year = this.months[this.months.length - 1].slice(0, 4);
+    return [['ytd', 'Year to date'], ['q1', 'Q1'], ['q2', 'Q2'], ['q3', 'Q3'], ['q4', 'Q4']]
+      .map(([v, l]) => ({ v, l, ms: this.periodMonths(v)! }))
+      .filter(o => o.ms.length && (o.v === 'ytd' || o.ms.length === 3))
+      .map(o => ({ v: o.v, l: `${o.l} ${year} (${this.range(o.ms)})` }));
   }
   readonly monthLabel = monthLabel;
   monthsIn(): string[] {
-    if (this.F.period === 'all') return this.months;
-    if (this.F.period === 'l6') return this.months.slice(-6);
-    if (this.F.period === 'l3') return this.months.slice(-3);
-    return [this.F.period];
+    return this.periodMonths(this.F.period) || [this.F.period];
   }
   private match(t: Ticket, skip?: 'prio' | 'status'): boolean {
     const F = this.F;
@@ -225,9 +267,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.F.prio = this.F.prio.length === 1 && this.F.prio[0] === i ? [] : [i];
     this.render();
   }
-  toggleStatus(s: Status): void {
-    this.F.status = this.F.status === s ? '' : s;
-    if (this.F.status) { this.tkTab = this.F.status; this.tkShow = 10; }
+  toggleStatus(s: Status | ''): void {
+    this.F.status = !s || this.F.status === s ? '' : s;
+    if (this.F.status) { this.tkTab = this.F.status; this.tkPage = 1; this.tkShowAll = false; }
     this.render();
   }
   reset(): void { this.F = this.blankFilters(); this.render(); }
@@ -253,7 +295,49 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.saved = this.saved.filter(x => x !== s);
     this.savePrefs();
   }
-  schedule(): void { this.toast.show('Scheduled email reports are not available yet. Use Export for now.'); }
+  schedule(): void {
+    if (this.schedules.length) { this.schedOpen = 'list'; return; }
+    this.newSchedule();
+  }
+  newSchedule(): void {
+    this.sch = { name: `${this.customerName || 'Customer'} monthly service report`, freq: 'monthly', day: 1, time: '09:00', fmt: 'pdf', det: 'summary', to: '', ids: new Set(EXPORT_IDS), err: '' };
+    this.schedOpen = 'new';
+  }
+  schDays(): { v: number; l: string }[] {
+    return this.sch.freq === 'weekly' ? DOW.map((l, v) => ({ v, l })) : Array.from({ length: 28 }, (_, i) => ({ v: i + 1, l: `Day ${i + 1}${i ? '' : ' (after month end)'}` }));
+  }
+  toggleSchId(id: string): void { this.sch.ids.has(id) ? this.sch.ids.delete(id) : this.sch.ids.add(id); }
+  saveSchedule(): void {
+    const c = this.sch, name = c.name.trim(), to = c.to.split(/[,;\s]+/).filter(Boolean), ids = EXPORT_IDS.filter(i => c.ids.has(i));
+    const bad = to.find(e => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
+    c.err = !name ? 'Give the schedule a name' : !to.length ? 'Add at least one email address' : bad ? 'Check this email address: ' + bad : !ids.length ? 'Pick at least one report' : '';
+    if (c.err) return;
+    const s: Schedule = { id: 's' + Date.now(), name, freq: c.freq, day: c.freq === 'daily' ? 1 : +c.day, time: c.time || '09:00', fmt: c.fmt, det: c.det, ids, to, f: JSON.parse(JSON.stringify(this.F)), paused: false };
+    this.schedules = [...this.schedules, s];
+    this.savePrefs();
+    this.toast.show('Scheduled · next run ' + this.fmtDT(this.nextRun(s)));
+    this.schedOpen = 'list';
+  }
+  nextRun(s: Schedule, from = new Date()): Date {
+    const [hh, mm] = s.time.split(':').map(Number);
+    let d = new Date(from); d.setSeconds(0, 0); d.setHours(hh, mm);
+    if (s.freq === 'daily') { if (d <= from) d.setDate(d.getDate() + 1); }
+    else if (s.freq === 'weekly') { while (d.getDay() !== s.day || d <= from) d.setDate(d.getDate() + 1); }
+    else { d = new Date(from.getFullYear(), from.getMonth(), s.day, hh, mm); if (d <= from) d = new Date(from.getFullYear(), from.getMonth() + 1, s.day, hh, mm); }
+    return d;
+  }
+  freqText(s: Schedule): string { return s.freq === 'daily' ? 'Every day' : s.freq === 'weekly' ? 'Every ' + DOW[s.day] : 'Monthly on day ' + s.day; }
+  fmtDT(d: Date | number): string { d = new Date(d); return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+  togglePause(s: Schedule): void { s.paused = !s.paused; this.savePrefs(); this.toast.show(`${s.name} ${s.paused ? 'paused' : 'resumed'}`); }
+  deleteSchedule(s: Schedule): void { this.schedules = this.schedules.filter(x => x !== s); this.savePrefs(); this.toast.show(`Deleted ${s.name}`); if (!this.schedules.length) this.schedOpen = ''; }
+  async runSchedule(s: Schedule): Promise<void> {
+    const keepF = this.F, keepSel = this.expSel, keepFmt = this.expFmt, keepDet = this.expDet;
+    this.F = { ...this.blankFilters(), ...JSON.parse(JSON.stringify(s.f)) };
+    this.expSel = new Set(s.ids); this.expFmt = s.fmt; this.expDet = s.det;
+    this.render();
+    try { await this.runExport(); s.last = Date.now(); this.savePrefs(); }
+    finally { this.F = keepF; this.expSel = keepSel; this.expFmt = keepFmt; this.expDet = keepDet; this.render(); }
+  }
 
   // ---- Render ----------------------------------------------------------------------------------
   private svg(markup: string): SafeHtml { return this.sanitizer.bypassSecurityTrustHtml(markup); }
@@ -263,10 +347,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   render(): void {
     this.rows = this.all.filter(t => this.match(t));
     this.base = this.all.filter(t => this.match(t, 'status'));
-    this.tiles = STATUSES.map(s => {
+    this.tiles = [{ s: '' as Status | '', label: 'Total tickets', n: this.base.length, p: '100%', cls: 'all' }, ...STATUSES.map(s => {
       const n = this.base.filter(t => STATUS_OF[t.stage] === s).length;
-      return { s, n, p: pct(n, this.base.length), cls: { Raised: 'raised', Ongoing: 'ongoing', Completed: 'done', Cancelled: 'cancel' }[s] };
-    });
+      return { s, label: s as string, n, p: pct(n, this.base.length), cls: { Raised: 'raised', Ongoing: 'ongoing', Completed: 'done', Cancelled: 'cancel' }[s] };
+    })];
+    const ms = this.monthsIn(), empty = ms.filter(m => !this.all.some(t => t.monthKey === m));
+    this.dataNote = !empty.length ? '' : empty.length === ms.length ? 'No tickets recorded in this period' : 'No tickets recorded in ' + empty.map(monthLabel).join(', ');
+    this.stateCounts = {};
+    this.all.forEach(t => (this.stateCounts[t.state] = (this.stateCounts[t.state] || 0) + 1));
+    if (this.drillM && !ms.includes(this.drillM)) this.drillM = null;
+    this.renderDrill();
     this.renderSLA();
     this.renderTrend();
     this.renderHE();
@@ -275,6 +365,54 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   setSTab(t: any): void { this.sTab = t; this.renderSLA(); }
   setDTab(t: any): void { this.dTab = t; this.renderTrend(); }
+  private dr(): Drill { return { keys: this.monthsIn(), on: this.drillM }; }
+
+  // ---- Month drill-down: click a month in a chart for account-wise details ------------------
+  onChartClick(ev: MouseEvent): void {
+    const el = (ev.target as Element).closest('[data-mi]');
+    if (!el) return;
+    const m = el.getAttribute('data-mi');
+    this.drillM = this.drillM === m ? null : m;
+    this.renderDrill(); this.renderSLA(); this.renderTrend();
+    if (this.drillM) setTimeout(() => document.getElementById('drillBox')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+  closeDrill(): void { this.drillM = null; this.renderDrill(); this.renderSLA(); this.renderTrend(); }
+  private renderDrill(): void {
+    if (!this.drillM) { this.drill = null; return; }
+    const r = this.rows.filter(t => t.monthKey === this.drillM);
+    const accts = Array.from(new Set(r.map(t => t.customer || 'Unknown'))).sort();
+    const row = (x: Ticket[]) => ({
+      n: x.length, share: pct(x.length, r.length), types: TYPES.map((_, k) => x.filter(t => typeOf(t) === k).length),
+      prio: PRIO.map((_, p) => x.filter(t => prioOf(t) === p).length), avg: x.length ? hrs(avg(x)) : '–', sla: x.length ? f1(slaP(x)) : '–',
+      fail: x.filter(t => this.failures[t.id]).length
+    });
+    const cities = Array.from(r.reduce((m, t) => m.set(t.city + ', ' + t.stateCode, (m.get(t.city + ', ' + t.stateCode) || 0) + 1), new Map<string, number>()))
+      .sort((a, b) => b[1] - a[1]).slice(0, 5);
+    this.drill = {
+      label: monthLabel(this.drillM), n: r.length,
+      rows: accts.map((a, i) => ({ name: a, c: ACC_C[i % ACC_C.length], ...row(r.filter(t => (t.customer || 'Unknown') === a)) })),
+      total: row(r), cities
+    };
+  }
+
+  // ---- Customer-reported failures (kept on this browser) ----------------------------------------
+  openFlag(t: Ticket, ev?: Event): void {
+    ev?.stopPropagation();
+    this.flagT = t;
+    const f = this.failures[t.id];
+    this.flagReason = f?.reason || FAIL_REASONS[0];
+    this.flagNote = f?.note || '';
+  }
+  saveFlag(remove = false): void {
+    const t = this.flagT;
+    if (!t) return;
+    if (remove) delete this.failures[t.id];
+    else this.failures[t.id] = { reason: this.flagReason, note: this.flagNote.trim() };
+    this.savePrefs();
+    this.flagT = null;
+    this.render();
+    this.toast.show(remove ? `Failure removed from ${t.id}` : `${t.id} counted as a failure`);
+  }
   setTopN(n: number): void { this.topN = +n; this.renderTrend(); }
 
   private renderSLA(): void {
@@ -306,16 +444,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
       if (withData.length > 1) {
         v.insights.push({ warn: false, b: '', t: '', best: `${monthLabel(best.m)} at ${f1(slaP(best.r))}`, worst: `${monthLabel(worst.m)} at ${f1(slaP(worst.r))}` });
       }
-      v.line = this.svg(lineChart(labels, monthP, { min: lo }));
+      v.line = this.svg(lineChart(labels, monthP, { min: lo, drill: this.dr() }));
       v.bars = PRIO.map((p, i) => { const s = slaP(byP[i]); return { i, p, count: byP[i].length, value: s, width: s ?? 0, color: s === 100 ? '--met' : '--p4' }; });
     }
     if (this.sTab === 'mom') {
       v.stack = this.svg(stackChart(labels, [
         { k: 'SLA met', c: '--met', values: per.map(x => x.n - brOf(x.r)) },
         { k: 'SLA breached', c: '--breach', values: per.map(x => brOf(x.r)) }
-      ], { w: 720 }));
+      ], { w: 720, drill: this.dr() }));
       v.legend = [['SLA met', '--met'], ['SLA breached', '--breach']];
-      v.line = this.svg(lineChart(labels, monthP, { min: lo }));
+      v.line = this.svg(lineChart(labels, monthP, { min: lo, drill: this.dr() }));
+      v.cards = [
+        { k: 'SLA %', v: pct(met, data.length), s: `across ${per.filter(x => x.n).length} months with tickets`, cls: 'good' },
+        { k: 'SLA met', v: nf(met), s: 'tickets within SLA' },
+        { k: 'SLA breached', v: nf(br), s: pct(br, data.length) + ' breach rate', cls: br ? 'bad' : '' }
+      ] as Card[];
       let prev: number | null = null;
       v.rows = per.map(x => {
         const b = brOf(x.r), p = slaP(x.r), d = prev == null || p == null ? null : p - prev;
@@ -323,6 +466,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
         return { label: monthLabel(x.m), n: x.n, met: x.n - b, b, p: pct(x.n - b, x.n), d, rate: pct(b, x.n) };
       });
       v.total = { n: data.length, met, b: br, p: pct(met, data.length), rate: pct(br, data.length) };
+    }
+    if (this.sTab === 'fail') {
+      const isF = (t: Ticket) => !!this.failures[t.id];
+      const done = data.filter(t => t.stage === 'completed'), fl = done.filter(isF), inSla = fl.filter(t => t.slaMet);
+      const adj = data.filter(t => t.slaMet && !isF(t)).length / data.length * 100;
+      v.cards = [
+        { k: 'Failure count', v: nf(fl.length), s: `of ${nf(done.length)} completed tickets`, cls: fl.length ? 'bad' : '' },
+        { k: 'Failure rate', v: pct(fl.length, done.length), s: 'failures ÷ completed tickets' },
+        { k: 'Closed within SLA, still failed', v: nf(inSla.length), s: `${pct(inSla.length, fl.length)} of failures` },
+        { k: 'SLA % after failures', v: adj.toFixed(1) + '%', s: `reported SLA % is ${pct(met, data.length)}` }
+      ] as Card[];
+      v.stack = this.svg(stackChart(labels, FAIL_REASONS.map((r, i) => ({ k: r, c: FAIL_C[i], values: per.map(x => x.r.filter(t => this.failures[t.id]?.reason === r).length) })), { w: 720, drill: this.dr() }));
+      v.legend = FAIL_REASONS.map((r, i) => [r, FAIL_C[i]]);
+      const reasons = FAIL_REASONS.map((r, i) => ({ r, c: FAIL_C[i], n: fl.filter(t => this.failures[t.id].reason === r).length })).sort((a, b) => b.n - a.n);
+      const top = Math.max(1, reasons[0].n);
+      v.reasons = reasons.map(x => ({ ...x, width: fl.length ? x.n / top * 100 : 0 }));
+      v.rows = per.map(x => {
+        const d = x.r.filter(t => t.stage === 'completed'), f = d.filter(isF);
+        return { label: monthLabel(x.m), done: d.length, f: f.length, rate: d.length ? pct(f.length, d.length) : '–', inSla: f.filter(t => t.slaMet).length,
+          rep: x.n ? pct(x.n - brOf(x.r), x.n) : '–', adj: x.n ? pct(x.r.filter(t => t.slaMet && !isF(t)).length, x.n) : '–' };
+      });
+      v.total = { done: done.length, f: fl.length, rate: pct(fl.length, done.length), inSla: inSla.length, rep: pct(met, data.length), adj: adj.toFixed(1) + '%' };
+      v.list = fl.slice().sort((a, b) => b.visit.getTime() - a.visit.getTime()).slice(0, this.failAll ? 1e9 : 10).map(t => ({ t, reason: this.failures[t.id].reason }));
+      v.flCount = fl.length;
     }
     if (this.sTab === 'prio') {
       v.cards = PRIO.map((p, i) => {
@@ -359,7 +526,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       const cnt = TYPES.map((_, i) => data.filter(t => typeOf(t) === i));
       v.summary = `${nf(data.length)} visits · average visit ${hrs(avg(data))}`;
       v.cards = TYPES.map((t, i) => ({ k: t.k, v: nf(cnt[i].length), s: `${pct(cnt[i].length, data.length)} of visits · avg ${hrs(avg(cnt[i]))}`, dot: t.c }));
-      v.stack = this.svg(stackChart(labels, TYPES.map((t, i) => ({ k: t.k, c: t.c, values: per.map(x => x.r.filter(r => typeOf(r) === i).length) }))));
+      v.stack = this.svg(stackChart(labels, TYPES.map((t, i) => ({ k: t.k, c: t.c, values: per.map(x => x.r.filter(r => typeOf(r) === i).length) })), { drill: this.dr() }));
       v.legend = TYPES.map(t => [t.k, t.c]);
       v.rows = per.map(x => ({
         label: monthLabel(x.m), types: TYPES.map((_, i) => x.r.filter(r => typeOf(r) === i).length), n: x.n,
@@ -376,7 +543,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         { k: 'Busiest month', v: monthLabel(peak.m), s: `${nf(peak.n)} visits` },
         { k: 'Quietest month', v: monthLabel(low.m), s: `${nf(low.n)} visits` }
       ];
-      v.stack = this.svg(stackChart(labels, PRIO.map((p, i) => ({ k: p.k + ' · ' + p.n, c: p.c, values: per.map(x => x.r.filter(r => prioOf(r) === i).length) })), { deltas }));
+      v.stack = this.svg(stackChart(labels, PRIO.map((p, i) => ({ k: p.k + ' · ' + p.n, c: p.c, values: per.map(x => x.r.filter(r => prioOf(r) === i).length) })), { deltas, drill: this.dr() }));
       v.legend = PRIO.map(p => [p.k + ' · ' + p.n, p.c]);
       const max = Math.max(1, ...per.map(x => x.n));
       v.rows = per.map((x, i) => {
@@ -406,7 +573,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       v.count = list.length;
       v.share = pct(top10.reduce((a, o) => a + o.n, 0), data.length);
       v.top10 = top10.map(o => ({ k: o.k, name: isCity ? o.t.city : o.t.state, sub: isCity ? o.t.stateCode : o.t.stateCode, n: o.n, width: o.n / mx * 100 }));
-      v.perMonth = this.svg(stackChart(labels, [{ k: 'Visits', c: '--brand', values: per.map(x => x.n) }], { h: 300, w: 620 }));
+      v.perMonth = this.svg(stackChart(labels, [{ k: 'Visits', c: '--brand', values: per.map(x => x.n) }], { h: 300, w: 620, drill: this.dr() }));
       const top = list.slice(0, this.topN);
       const maxCell = Math.max(1, ...top.flatMap(o => ms.map(m => o.m[m] || 0)));
       let cum = 0;
@@ -437,10 +604,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private renderTickets(): void {
     STATUSES.forEach(s => (this.tkCounts[s] = this.base.filter(t => STATUS_OF[t.stage] === s).length));
     this.tkAll = this.base.filter(t => STATUS_OF[t.stage] === this.tkTab).sort((a, b) => b.created.getTime() - a.created.getTime());
+    this.tkPage = Math.min(this.tkPage, this.tkPages);
   }
-  setTkTab(s: Status): void { this.tkTab = s; this.tkShow = 10; this.renderTickets(); }
-  get tkList(): Ticket[] { return this.tkAll.slice(0, this.tkShow); }
-  get tkNote(): string { return `${STATUS_NOTE[this.tkTab]} · showing ${this.tkList.length} of ${nf(this.tkAll.length)}, newest first`; }
+  setTkTab(s: Status): void { this.tkTab = s; this.tkPage = 1; this.tkShowAll = false; this.renderTickets(); }
+  get tkPages(): number { return Math.max(1, Math.ceil(this.tkAll.length / this.tkShow)); }
+  get tkFrom(): number { return this.tkShowAll ? 0 : (Math.min(this.tkPage, this.tkPages) - 1) * this.tkShow; }
+  get tkList(): Ticket[] { return this.tkShowAll ? this.tkAll : this.tkAll.slice(this.tkFrom, this.tkFrom + this.tkShow); }
+  get tkNums(): (number | null)[] {
+    const p = Math.min(this.tkPage, this.tkPages);
+    const set = Array.from(new Set([1, this.tkPages, p - 1, p, p + 1])).filter(n => n >= 1 && n <= this.tkPages).sort((a, b) => a - b);
+    const out: (number | null)[] = [];
+    set.forEach((n, i) => { if (i && n - set[i - 1] > 1) out.push(null); out.push(n); });
+    return out;
+  }
+  goTkPage(n: number): void { this.tkPage = Math.max(1, Math.min(this.tkPages, n)); document.getElementById('tkSec')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  setTkSize(n: number): void { this.tkShow = +n; this.tkPage = 1; }
+  toggleTkAll(): void { this.tkShowAll = !this.tkShowAll; this.tkPage = 1; }
+  get tkNote(): string { return `${STATUS_NOTE[this.tkTab]} · ${nf(this.tkAll.length)} tickets, newest first`; }
   fmtDate(d: Date): string { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
   openTicket(t: Ticket): void { this.router.navigate(['/work-order', t.dbId]); }
 
@@ -529,6 +709,28 @@ export class DashboardComponent implements OnInit, OnDestroy {
         foot: ['Total', nf(data.length), nf(data.length - brOf(data)), String(brOf(data)), f1(slaP(data)), '–', pct(brOf(data), data.length)]
       });
       R.note = 'SLA % = tickets resolved within SLA ÷ total tickets.';
+    }
+    if (id === 'sla-fail') {
+      R.title = 'Failure count';
+      const isF = (t: Ticket) => !!this.failures[t.id];
+      const done = data.filter(t => t.stage === 'completed'), fl = done.filter(isF), inS = fl.filter(t => t.slaMet);
+      const adj = data.length ? data.filter(t => t.slaMet && !isF(t)).length / data.length * 100 : null;
+      R.kpis = [['Failure count', nf(fl.length), `of ${nf(done.length)} completed`], ['Failure rate', pct(fl.length, done.length), 'failures ÷ completed'],
+        ['Within SLA, still failed', nf(inS.length), pct(inS.length, fl.length) + ' of failures'], ['SLA % after failures', f1(adj), 'reported ' + f1(slaP(data))]];
+      R.chart = stackChart(labels, FAIL_REASONS.map((r, i) => ({ k: r, c: FAIL_C[i], values: per.map(x => x.r.filter(t => this.failures[t.id]?.reason === r).length) })));
+      R.legend = FAIL_REASONS.map((r, i) => [r, FAIL_C[i]] as [string, string]);
+      R.tables.push({
+        head: ['Month', 'Completed', 'Failures', 'Failure rate', 'Within SLA but failed', 'Reported SLA %', 'SLA % after failures'],
+        body: per.map(x => { const d = x.r.filter(t => t.stage === 'completed'), f = d.filter(isF);
+          return [monthLabel(x.m), String(d.length), String(f.length), d.length ? pct(f.length, d.length) : '–', String(f.filter(t => t.slaMet).length), x.n ? f1(slaP(x.r)) : '–', x.n ? pct(x.r.filter(t => t.slaMet && !isF(t)).length, x.n) : '–']; }),
+        foot: ['Total', String(done.length), String(fl.length), pct(fl.length, done.length), String(inS.length), f1(slaP(data)), f1(adj)]
+      });
+      if (fl.length) R.tables.push({
+        head: ['Work order', 'Closed', 'Account', 'City', 'State', 'Priority', 'SLA', 'Failure reason'],
+        body: fl.slice().sort((a, b) => b.visit.getTime() - a.visit.getTime()).slice(0, compact ? 15 : 1e9)
+          .map(t => [t.id, this.fmtDate(t.visit), t.customer, t.city, t.state, t.pr, t.slaMet ? 'Within SLA' : 'Breached', this.failures[t.id].reason])
+      });
+      R.note = 'Failures are tickets the customer reports as failed after closure.';
     }
     if (id === 'sla-prio') {
       R.title = 'SLA by priority';

@@ -3,6 +3,8 @@
    dashboard defines, and exports swap them for fixed values (EXPORT_TOKENS). */
 
 export interface Series { k: string; c: string; values: number[]; }
+/** Clickable months: one key per label, and the key currently open. */
+export interface Drill { keys: string[]; on: string | null; }
 
 const nf = (n: number) => n.toLocaleString('en-US');
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]!));
@@ -16,8 +18,8 @@ function niceMax(v: number): number {
 }
 
 /** Stacked bars, one per label, with optional totals on top and change-vs-prior under each label. */
-export function stackChart(labels: string[], series: Series[], opts: { totals?: boolean; deltas?: (number | null)[] | null; h?: number; w?: number } = {}): string {
-  const { totals = true, deltas = null, h = 260, w = 960 } = opts;
+export function stackChart(labels: string[], series: Series[], opts: { totals?: boolean; deltas?: (number | null)[] | null; h?: number; w?: number; drill?: Drill | null } = {}): string {
+  const { totals = true, deltas = null, h = 260, w = 960, drill = null } = opts;
   const W = w, H = h, L = 40, R = 10, TP = 22, B = deltas ? 50 : 30;
   const cw = (W - L - R) / Math.max(1, labels.length), bw = Math.min(56, cw * .6);
   const tot = labels.map((_, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
@@ -31,12 +33,13 @@ export function stackChart(labels: string[], series: Series[], opts: { totals?: 
   labels.forEach((lb, i) => {
     const x = L + i * cw + (cw - bw) / 2;
     let y = H - B;
+    if (drill) g += `<rect class="hit${drill.on === drill.keys[i] ? ' on' : ''}" data-mi="${esc(drill.keys[i])}" x="${L + i * cw + 2}" y="${TP - 8}" width="${cw - 4}" height="${H - TP - B + 30}" rx="6"><title>${esc(lb)} · click for account-wise details</title></rect>`;
     series.forEach(s => {
       const v = s.values[i];
       if (!v) return;
       const hh = v * sc;
       y -= hh;
-      g += `<rect x="${x}" y="${y}" width="${bw}" height="${hh}" style="fill:var(${s.c})"><title>${esc(lb)} · ${esc(s.k)}: ${nf(v)}</title></rect>`;
+      g += `<rect ${drill ? `data-mi="${esc(drill.keys[i])}" ` : ''}x="${x}" y="${y}" width="${bw}" height="${hh}" style="fill:var(${s.c})${drill ? ';cursor:pointer' : ''}"><title>${esc(lb)} · ${esc(s.k)}: ${nf(v)}</title></rect>`;
     });
     if (totals && tot[i]) g += `<text x="${x + bw / 2}" y="${y - 7}" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--fg)">${nf(tot[i])}</text>`;
     g += `<text x="${x + bw / 2}" y="${H - B + 18}" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--fg)">${esc(lb)}</text>`;
@@ -49,8 +52,8 @@ export function stackChart(labels: string[], series: Series[], opts: { totals?: 
 }
 
 /** A percentage line with a soft area under it; the last point is drawn larger. */
-export function lineChart(labels: string[], vals: (number | null)[], opts: { min?: number; max?: number; h?: number; suffix?: string } = {}): string {
-  const { min = 90, max = 100, h = 230, suffix = '%' } = opts;
+export function lineChart(labels: string[], vals: (number | null)[], opts: { min?: number; max?: number; h?: number; suffix?: string; drill?: Drill | null } = {}): string {
+  const { min = 90, max = 100, h = 230, suffix = '%', drill = null } = opts;
   const W = 720, H = h, L = 44, R = 16, TP = 24, B = 30, span = (max - min) || 1;
   const cw = (W - L - R) / Math.max(1, labels.length - 1);
   const xOf = (i: number) => labels.length === 1 ? (W + L - R) / 2 : L + i * cw;
@@ -61,6 +64,10 @@ export function lineChart(labels: string[], vals: (number | null)[], opts: { min
     g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" style="stroke:var(--line-soft)" stroke-dasharray="3 4"/>`
       + `<text x="${L - 8}" y="${y + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${v.toFixed(0)}${suffix}</text>`;
   }
+  if (drill) labels.forEach((lb, i) => {
+    const hw = labels.length === 1 ? 60 : cw / 2;
+    g += `<rect class="hit${drill.on === drill.keys[i] ? ' on' : ''}" data-mi="${esc(drill.keys[i])}" x="${xOf(i) - hw + 2}" y="${TP - 10}" width="${hw * 2 - 4}" height="${H - TP + 6}" rx="6"><title>${esc(lb)} · click for account-wise details</title></rect>`;
+  });
   const ok = pts.filter((p): p is [number, number] => !!p);
   if (ok.length > 1) {
     const path = ok.map(p => p.join(',')).join('L');
@@ -69,7 +76,7 @@ export function lineChart(labels: string[], vals: (number | null)[], opts: { min
   }
   pts.forEach((p, i) => {
     if (!p) return;
-    g += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 5 : 3.5}" style="fill:var(--surface);stroke:var(--met)" stroke-width="2.5"/>`
+    g += `<circle ${drill ? `data-mi="${esc(drill.keys[i])}" ` : ''}cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 5 : 3.5}" style="fill:var(--surface);stroke:var(--met)" stroke-width="2.5"/>`
       + `<text x="${p[0]}" y="${p[1] - 11}" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--fg)">${vals[i]!.toFixed(1)}${suffix}</text>`;
   });
   labels.forEach((lb, i) => {
@@ -83,7 +90,7 @@ export const EXPORT_TOKENS: Record<string, string> = {
   '--fg': '#1d1617', '--muted': '#6f6566', '--faint': '#a39a9b', '--line': '#e6e1e1', '--line-soft': '#efebeb',
   '--surface': '#ffffff', '--brand': '#c4122f', '--good': '#12a35a', '--met': '#12a35a', '--breach': '#c4122f',
   '--p1': '#c4122f', '--p2': '#d9860b', '--p3': '#7b52ab', '--p4': '#0b6aa6',
-  '--c-dispatch': '#0b6aa6', '--c-sched': '#0f9488', '--c-backfill': '#d9860b'
+  '--c-dispatch': '#0b6aa6', '--c-sched': '#0f9488', '--c-backfill': '#d9860b', '--brand-soft': '#fbe9ec'
 };
 export const tok = (v: string) => EXPORT_TOKENS[v] || '#888888';
 

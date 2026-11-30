@@ -15,7 +15,7 @@ export interface ExportReport {
 
 export const EXPORT_GROUPS: [string, [string, string][]][] = [
   ['Project health', [['health', 'Project health']]],
-  ['SLA Dashboard', [['sla-ov', 'SLA overview'], ['sla-mom', 'Month on month SLA'], ['sla-prio', 'SLA by priority'], ['sla-mix', 'Priority mix']]],
+  ['SLA Dashboard', [['sla-ov', 'SLA overview'], ['sla-prio', 'SLA by priority'], ['sla-mix', 'Priority mix'], ['sla-mom', 'Month on month SLA'], ['sla-fail', 'Failure count']]],
   ['Trend analysis', [['tr-types', 'Dispatch, scheduled visits & backfill'], ['tr-sum', 'Month on month summary'], ['tr-state', 'Month on month by state'], ['tr-city', 'Month on month by city']]],
   ['Lists', [['he', 'High effort areas'], ['tickets', 'Tickets']]]
 ];

@@ -2,7 +2,7 @@
 export const environment = {
   production: false,
   version: '1.0.0',
-  apiUrl: 'https://5d6zswg0-7850.inc1.devtunnels.ms/auth/',
+  apiUrl: 'http://localhost:7850/auth/',
   // Same browser key as the admin panel (Maps JavaScript API).
   googleMapsApiKey: 'AIzaSyBOL8XUOxJicHzlQRGi27Wdn5M3zazFKTU',
   // Same Entra ID app as the admin panel; add this site's origin as an SPA redirect URI.
