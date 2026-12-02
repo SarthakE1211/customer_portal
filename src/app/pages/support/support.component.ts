@@ -30,28 +30,23 @@ const FAQS: [string, string][] = [
         <div class="contacts">
           <div class="ccard hot">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-            <b>Email to service desk</b><span>Typically replies in 4 min</span>
+            <b>Email to service desk</b><span>Include your work order number</span>
             <span class="addr">{{ email }}</span><button type="button" class="copy" (click)="copy(email)">Copy address</button>
-          </div>
-          <div class="ccard">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
-            <b>Call support</b><span>24×7, including weekends</span>
-            <span class="addr">{{ phone }}</span><button type="button" class="copy" (click)="copy(phone)">Copy number</button>
           </div>
         </div>
         <label class="helpsearch">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input type="search" [(ngModel)]="q" placeholder='Search help — e.g. "reschedule a visit"' aria-label="Search help"></label>
+          <input type="search" [(ngModel)]="q" placeholder='Search help — e.g. "raise a ticket"' aria-label="Search help"></label>
         <div class="lbl">Popular questions</div>
         <div class="panel faq" *ngIf="faqs.length">
           <details *ngFor="let f of faqs" [open]="!!q.trim()"><summary>{{ f[0] }}</summary><p>{{ f[1] }}</p></details>
         </div>
-        <p class="none" *ngIf="!faqs.length">No answers match that search. Email or call the service desk and we'll help.</p>
+        <p class="none" *ngIf="!faqs.length">No answers match that search. Email the service desk and we'll help.</p>
       </div>
       <div class="col">
         <button type="button" class="panel kb" (click)="toast.show('The knowledge base opens in the Vantage help centre')">
           <span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 7h7M8 11h7"/></svg></span>
-          <span class="grow"><b>Knowledge base</b><small>Articles on dispatch, SLAs and billing</small></span><span class="chev">›</span>
+          <span class="grow"><b>Knowledge base</b><small>{{ allFaqCount }} answers on dispatch, SLAs and billing</small></span><span class="chev">›</span>
         </button>
         <section class="panel hours"><b class="ht">Your support details</b>
           <div><span>Account</span><b>{{ customerName || '—' }}</b></div>
@@ -72,13 +67,18 @@ const FAQS: [string, string][] = [
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(60,20,25,.06),0 4px 14px rgba(60,20,25,.05)}
   .supgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
   .col{display:flex;flex-direction:column;gap:14px}
-  .contacts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .contacts{display:grid;grid-template-columns:1fr;gap:12px}
+  .ccard.hot{padding:14px 20px;gap:4px}
+  .ccard.hot svg{width:18px;height:18px}
+  .ccard.hot b{font-size:17px}.ccard.hot span{font-size:14px;opacity:.95}
+  .ccard.hot .addr{font-family:inherit;font-size:16px;opacity:1}
+  .ccard.hot .copy{height:30px;font-size:13px;padding:0 10px;margin-top:2px}
   .ccard{border-radius:14px;padding:18px;border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
   .ccard.hot{background:var(--brand);border-color:var(--brand);color:#fff}
   .ccard svg{width:20px;height:20px}.ccard b{font-size:15px;font-weight:600}.ccard span{font-size:12.5px;opacity:.85}
   .ccard .addr{font-family:"Roboto Mono",ui-monospace,monospace;user-select:all;word-break:break-all}
   .copy{align-self:flex-start;margin-top:4px;height:30px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;padding:0 10px;cursor:pointer}
-  .helpsearch{display:flex;align-items:center;gap:10px;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--surface);color:var(--muted)}
+  .helpsearch{display:flex;align-items:center;gap:10px;height:32px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:var(--surface);color:var(--muted)}
   .helpsearch input{border:0;outline:0;flex:1;min-width:0;font:inherit;font-size:14px;background:transparent;color:var(--fg)}
   .lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:4px}
   .faq{overflow:hidden}.faq details{border-bottom:1px solid var(--line-soft)}.faq details:last-child{border-bottom:0}
@@ -101,7 +101,8 @@ const FAQS: [string, string][] = [
 })
 export class SupportComponent implements OnInit, OnDestroy {
   readonly nf = nf;
-  readonly email = 'servicedesk@vantage.example';
+  readonly allFaqCount = FAQS.length;
+  readonly email ='sd@ovationwps.com';
   readonly phone = '+1 (800) 555-0199';
   q = '';
   customerName = '';

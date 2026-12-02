@@ -1,12 +1,18 @@
 <!-- Header: app bar from the dashboard design. -->
 <header class="appbar">
-  <a class="burger" routerLink="/menu" aria-label="Open menu list"><span></span></a>
   <a routerLink="/dashboard" class="logo" aria-label="Vantage home"><img src="assets/Vantage_Logo.png" alt="Vantage"></a>
   <div class="cust"><span>Customer</span><b>{{ session.session?.name || session.session?.email || (customerName$ | async) || '—' }}</b></div>
   <nav class="topnav" aria-label="Main">
     <a routerLink="/dashboard" routerLinkActive="on">Dashboard</a>
     <a routerLink="/work-orders" routerLinkActive="on">Work orders</a>
-    <a routerLink="/reports" routerLinkActive="on">Reports</a>
+    <div class="navdd" (mouseenter)="repOpen = true" (mouseleave)="repOpen = false" (focusin)="repOpen = true" (focusout)="onRepBlur($event)">
+      <a routerLink="/reports" routerLinkActive="on" aria-haspopup="true" [attr.aria-expanded]="repOpen" (click)="repOpen = false">Reports
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+      <div class="ddpanel" *ngIf="repOpen" role="menu">
+        <div class="ddhead"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></i>Order Reports</div>
+        <a *ngFor="let it of reports" role="menuitem" [routerLink]="it.path" [queryParams]="it.query || null" (click)="repOpen = false">{{ it.label }}</a>
+      </div>
+    </div>
     <a routerLink="/support" routerLinkActive="on">Support</a>
   </nav>
   <div class="sp"></div>

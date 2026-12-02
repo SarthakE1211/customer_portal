@@ -4,27 +4,28 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ToastService } from '../../core/toast.service';
 
-interface Item { label: string; path: string; query?: Record<string, string>; }
-interface Group { title: string; icon: 'list' | 'doc'; items: Item[]; }
+export interface Item { label: string; path: string; query?: Record<string, string>; }
+export interface Group { title: string; icon: 'list' | 'doc'; items: Item[]; }
 
 const OPEN = 'created,accepted,scheduled,ongoing';
-const GROUPS: Group[] = [
+export const GROUPS: Group[] = [
   { title: 'Ticket Activities', icon: 'list', items: [
-    { label: 'Work Orders(Jobs)', path: '/work-orders' },
+    { label: 'Work Orders', path: '/work-orders' },
     { label: 'Raise a Ticket', path: '/raise-ticket' }
   ] },
   { title: 'Order Reports', icon: 'doc', items: [
-    { label: 'SLA Breach Report', path: '/dashboard', query: { sla: 'mom' } },
-    { label: 'Customer Wise Order Details', path: '/reports/work-orders' },
-    { label: 'Technician Pending Work Order Details', path: '/reports/work-orders', query: { stage: OPEN, tech: '__assigned' } },
-    { label: 'Technician Timesheet', path: '/reports/work-orders', query: { stage: 'completed', tech: '__assigned' } },
-    { label: 'Assigned Work Orders', path: '/reports/work-orders', query: { tech: '__assigned' } },
-    { label: 'Technician Performance Details', path: '/reports/work-orders', query: { stage: 'completed', tech: '__assigned' } },
-    { label: 'Work Order Cancellation Details', path: '/reports/work-orders', query: { stage: 'cancelled' } },
-    { label: 'Work Order Summary', path: '/reports/work-orders' }
+    { label: 'SLA Breach Report', path: '/dashboard', query: { sla: 'fail' } },
+    { label: 'Customer Wise Order Details', path: '/reports/work-orders', query: { title: 'Customer wise order details', view: 'customer' } },
+    { label: 'Technician Pending Work Order Details', path: '/reports/work-orders', query: { stage: OPEN, tech: '__assigned', title: 'Technician pending work orders' } },
+    { label: 'Technician Timesheet', path: '/reports/work-orders', query: { stage: 'completed', tech: '__assigned', title: 'Technician timesheet', view: 'timesheet' } },
+    { label: 'Assigned Work Orders', path: '/reports/work-orders', query: { tech: '__assigned', title: 'Assigned work orders' } },
+    { label: 'Technician Performance Details', path: '/reports/work-orders', query: { stage: 'completed', tech: '__assigned', title: 'Technician performance details', view: 'performance' } },
+    { label: 'Work Order Cancellation Details', path: '/reports/work-orders', query: { stage: 'cancelled', title: 'Work order cancellation details' } },
+    { label: 'Work Order Summary', path: '/reports/work-orders', query: { title: 'Work order summary', view: 'summary' } }
   ] },
   { title: 'Masters', icon: 'list', items: [
-    { label: 'Dashboard', path: '/dashboard' }
+    { label: 'Dashboard', path: '/dashboard' },
+    { label: 'Support', path: '/support' }
   ] }
 ];
 
@@ -101,7 +102,7 @@ export class MenuComponent {
   }
 
   /** Searches live from 3 characters; clearing the box shows everything again. */
-  onType(v: string): void { if (!v.trim() || v.trim().length >= 3) this.q = v; }
+  onType(v: string): void { this.q = v.trim().length >= 3 ? v : ''; }
   submit(): void {
     const v = this.input.trim();
     if (v && v.length < 3) { this.toast.show('Type at least 3 characters'); return; }

@@ -14,11 +14,6 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/raise-ticket/raise-ticket.component').then(m => m.RaiseTicketComponent)
   },
   {
-    path: 'menu',
-    canActivate: [signedInGuard],
-    loadComponent: () => import('./pages/menu/menu.component').then(m => m.MenuComponent)
-  },
-  {
     path: 'work-order/:id',
     canActivate: [signedInGuard],
     loadComponent: () => import('./pages/work-order-details/work-order-details.component').then(m => m.WorkOrderDetailsComponent)

@@ -11,6 +11,16 @@ import { ToastService } from '../../core/toast.service';
 
 const PER_PAGE = 25;
 
+/** Which grouped table a menu report shows above the work order list (?view=...). */
+type View = 'customer' | 'performance' | 'timesheet' | 'summary' | '';
+interface GroupRow { name: string; total: number; open: number; done: number; cancelled: number; breached: number; slaP: string; days: number; first: Date | null; last: Date | null; }
+const VIEW_META: Record<Exclude<View, ''>, { col: string; heading: string; key: (t: Ticket) => string }> = {
+  customer: { col: 'Customer', heading: 'Orders by customer', key: t => t.customer || '—' },
+  performance: { col: 'Technician', heading: 'Technician performance', key: t => t.technician || 'Not assigned' },
+  timesheet: { col: 'Technician', heading: 'Technician timesheet', key: t => t.technician || 'Not assigned' },
+  summary: { col: 'State', heading: 'Summary by state', key: t => t.state || '—' }
+};
+
 @Component({
   selector: 'cp-work-order-report',
   standalone: true,
@@ -54,6 +64,10 @@ export class WorkOrderReportComponent implements OnInit, OnDestroy {
   unassigned = 0;
 
   private sub?: Subscription;
+  title = 'Customer work order report';
+  view: View = '';
+  groups: GroupRow[] = [];
+  get meta() { return this.view ? VIEW_META[this.view] : null; }
 
   constructor(private data: DataService, private toast: ToastService, private route: ActivatedRoute) {
     const today = new Date();
@@ -67,6 +81,14 @@ export class WorkOrderReportComponent implements OnInit, OnDestroy {
       const valid: StageKey[] = ['created', 'accepted', 'rejected', 'scheduled', 'ongoing', 'completed', 'cancelled'];
       this.stages = (q.get('stage') || '').split(',').filter((x): x is StageKey => valid.includes(x as StageKey));
       this.tech = q.get('tech') || '';
+      this.title = q.get('title') || 'Customer work order report';
+      const v = q.get('view') || '';
+      this.view = (Object.prototype.hasOwnProperty.call(VIEW_META, v) ? v : '') as View;
+      // Each report starts from a clean slate: no filters carried over from the previous one.
+      this.state = this.visitType = '';
+      this.prs = [];
+      this.sortKey = this.view === 'timesheet' ? 'visit' : 'created';
+      this.sortDir = 'desc';
       this.page = 1;
       if (!this.loading) this.apply();
     });
@@ -109,6 +131,25 @@ export class WorkOrderReportComponent implements OnInit, OnDestroy {
     this.pages = Math.max(1, Math.ceil(this.list.length / PER_PAGE));
     this.page = Math.min(this.page, this.pages);
     this.pageRows = this.list.slice((this.page - 1) * PER_PAGE, this.page * PER_PAGE);
+    this.groups = this.view ? this.group(VIEW_META[this.view].key) : [];
+  }
+
+  private group(key: (t: Ticket) => string): GroupRow[] {
+    const m = new Map<string, Ticket[]>();
+    this.list.forEach(t => { const k = key(t); m.set(k, [...(m.get(k) || []), t]); });
+    return Array.from(m, ([name, ts]) => {
+      const done = ts.filter(t => t.stage === 'completed');
+      const breached = done.filter(t => !t.slaMet).length;
+      const visits = ts.map(t => t.visit).filter(d => d && !isNaN(d.getTime())).sort((a, b) => a.getTime() - b.getTime());
+      return {
+        name, total: ts.length, done: done.length, breached,
+        open: ts.filter(t => (OPEN_STAGES as readonly string[]).includes(t.stage)).length,
+        cancelled: ts.filter(t => t.stage === 'cancelled' || t.stage === 'rejected').length,
+        slaP: done.length ? pct(done.length - breached, done.length) : '–',
+        days: new Set(visits.map(d => isoDate(d))).size,
+        first: visits[0] || null, last: visits[visits.length - 1] || null
+      };
+    }).sort((a, b) => b.total - a.total);
   }
 
   togglePriority(p: Priority): void { this.prs = this.prs.includes(p) ? this.prs.filter(x => x !== p) : [...this.prs, p]; this.apply(); }

@@ -336,8 +336,10 @@ export class WorkOrderDetailsComponent implements OnInit {
         if (Number(r?.code) === 200) {
           this.toast.show('Work Order cancelled successfully');
           this.cancelModalVisible = false;
+          // Show the cancelled state at once (the re-read below can briefly return the old status).
+          if (this.order) this.order = { ...this.order, ORDER_STATUS: 'CA', REFUND_STATUS: 'A' } as any;
           this.data.reload();
-          this.load();
+          setTimeout(() => this.load(), 1500);
         } else if (Number(r?.code) === 302) {
           this.toast.error("Please provide the work order's timezone to proceed");
         } else {

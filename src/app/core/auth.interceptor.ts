@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { DataService } from './data.service';
 import { SessionService } from './session.service';
 
 /** Adds the Vantage API headers and signs the user out when the backend rejects the token
@@ -11,6 +12,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith(environment.apiUrl)) return next(req);
   const session = inject(SessionService);
   const router = inject(Router);
+  const data = inject(DataService);
 
   const headers: Record<string, string> = {
     deviceid: session.deviceId,
@@ -24,6 +26,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const signOut = () => {
     if (isAuthCall || !session.isSignedIn) return;
     session.end();
+    data.clear(); // don't show the previous user's work orders to the next one
     router.navigate(['/login'], { queryParams: { expired: 1 } });
   };
 

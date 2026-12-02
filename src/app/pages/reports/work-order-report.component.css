@@ -29,3 +29,12 @@
 @media (max-width: 700px) {
   .grid6, .kpis { grid-template-columns: 1fr 1fr; }
 }
+
+.grp { margin-bottom: 16px; }
+.grphead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border-soft); }
+.grphead b { font-size: 15px; }
+.grphead span { font-size: 12px; }
+.tblscroll { overflow-x: auto; }
+.grp .num { text-align: right; font-variant-numeric: tabular-nums; }
+.grp tr.click { cursor: pointer; }
+.grp tr.click:hover td { background: var(--brand-tint, #fdecee); }

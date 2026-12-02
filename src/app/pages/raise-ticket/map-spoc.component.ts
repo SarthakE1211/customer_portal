@@ -82,6 +82,8 @@ export class MapSpocComponent implements OnInit {
   }
 
   getSpocMapping(): void {
+    // The drawer's content can be created before a customer/site is picked; don't ask the server then.
+    if (!this.customerId || !this.addressId) { this.contactData = []; return; }
     this.isSpinning = true;
     this.api.siteSpocs(this.customerId, this.addressId, true).subscribe({
       next: (r: any) => {
@@ -107,6 +109,8 @@ export class MapSpocComponent implements OnInit {
 
   mapSpoc(): void {
     const c = this.formData;
+    // Strip spaces and invisible characters (autofill/paste) before validating.
+    c.EMAIL_ID = (c.EMAIL_ID || '').replace(/[\s​-‍﻿]/g, '');
     if (!c.FULL_NAME || !c.FULL_NAME.trim()) return this.toast.error('Please Enter Full Name.');
     if (!c.EMAIL_ID) return this.toast.error('Please Enter Email ID');
     if (!EMAIL.test(c.EMAIL_ID)) return this.toast.error('Please enter Valid Email');

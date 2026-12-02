@@ -31,3 +31,18 @@
 .bell { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface, #fff); color: var(--fg); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
 .bell:hover { background: var(--surface-2, #f4f4f5); }
 .bell svg { width: 20px; height: 20px; }
+
+
+/* Reports hover dropdown */
+@media (min-width: 701px) { .topnav { overflow: visible; } }
+.navdd { position: relative; display: flex; align-items: stretch; }
+.navdd > a svg { width: 13px; height: 13px; margin-left: 5px; transition: transform .15s; }
+.navdd:hover > a svg { transform: rotate(180deg); }
+.ddpanel { position: absolute; top: 100%; left: 0; z-index: 50; min-width: 300px; background: #fff; border: 1px solid var(--brand-line); border-radius: 14px; overflow: hidden; box-shadow: 0 16px 36px rgba(29,22,23,.14); animation: ddin .14s ease-out; }
+@keyframes ddin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ddhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(90deg, #fde3e6, #fdeef0); border-bottom: 1px solid var(--brand-line); font-size: 14px; font-weight: 600; color: var(--brand); }
+.ddhead i { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: linear-gradient(135deg, #c7484f, #b0262e); color: #fff; }
+.ddhead i svg { width: 15px; height: 15px; }
+.ddpanel > a { display: block; padding: 10px 18px; font-size: 14px; color: var(--fg); text-decoration: none; white-space: nowrap; }
+.ddpanel > a:hover, .ddpanel > a:focus-visible { background: var(--brand-soft); color: var(--brand); outline: none; text-decoration: none; }
+.ddpanel > a:last-child { margin-bottom: 6px; }

@@ -5,7 +5,7 @@
     </a>
     <div class="grow">
       <div class="muted crumb">Reports</div>
-      <h1 class="h1 title">Customer work order report</h1>
+      <h1 class="h1 title">{{ title }}</h1>
     </div>
     <button class="btn btn-primary" type="button" (click)="exportCsv()" [disabled]="loading || !list.length">Export CSV</button>
   </div>
@@ -69,6 +69,25 @@
           <i [style.background]="s.dot"></i>{{ s.label }} <b>{{ nf(counts[s.k] || 0) }}</b> <span class="muted">{{ pct(counts[s.k] || 0, list.length) }}</span>
         </button>
       </div>
+    </section>
+
+    <section class="card grp" *ngIf="meta">
+      <div class="grphead"><b>{{ meta.heading }}</b><span class="muted">{{ nf(groups.length) }} rows · click a technician to filter the list</span></div>
+      <div class="tblscroll"><table class="table">
+        <thead><tr>
+          <th>{{ meta.col }}</th><th class="num">Work orders</th>
+          <ng-container *ngIf="view !== 'timesheet'"><th class="num">Open</th><th class="num">Completed</th><th class="num">Cancelled / rejected</th><th class="num">SLA breached</th><th class="num">SLA %</th></ng-container>
+          <ng-container *ngIf="view === 'timesheet'"><th class="num">Completed visits</th><th class="num">Days on site</th><th>First visit</th><th>Last visit</th></ng-container>
+        </tr></thead>
+        <tbody>
+          <tr *ngFor="let g of groups" [class.click]="meta.col === 'Technician' && g.name !== 'Not assigned'" (click)="meta.col === 'Technician' && g.name !== 'Not assigned' && (tech = g.name) && apply()">
+            <td><b>{{ g.name }}</b></td><td class="num">{{ nf(g.total) }}</td>
+            <ng-container *ngIf="view !== 'timesheet'"><td class="num">{{ nf(g.open) }}</td><td class="num">{{ nf(g.done) }}</td><td class="num">{{ nf(g.cancelled) }}</td><td class="num">{{ nf(g.breached) }}</td><td class="num"><b>{{ g.slaP }}</b></td></ng-container>
+            <ng-container *ngIf="view === 'timesheet'"><td class="num">{{ nf(g.done) }}</td><td class="num">{{ nf(g.days) }}</td><td>{{ g.first ? fmtDate(g.first) : '–' }}</td><td>{{ g.last ? fmtDate(g.last) : '–' }}</td></ng-container>
+          </tr>
+          <tr *ngIf="!groups.length"><td colspan="7" class="muted">No work orders match these filters.</td></tr>
+        </tbody>
+      </table></div>
     </section>
 
     <section class="card">

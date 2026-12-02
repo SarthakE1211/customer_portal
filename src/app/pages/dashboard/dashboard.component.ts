@@ -169,11 +169,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    const sla = this.route.snapshot.queryParamMap.get('sla');
-    if (sla && ['ov', 'prio', 'mix', 'mom', 'fail'].includes(sla)) {
-      this.sTab = sla as any;
-      setTimeout(() => document.getElementById('sH')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
-    }
+    // React every time (menu links can target the dashboard while it is already open).
+    this.qsub = this.route.queryParamMap.subscribe(q => {
+      const sla = q.get('sla');
+      if (sla && ['ov', 'prio', 'mix', 'mom', 'fail'].includes(sla)) {
+        this.show.sla = true;
+        this.setSTab(sla as any);
+        setTimeout(() => document.getElementById('sH')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+        // Drop ?sla so a refresh doesn't re-force the section and the same menu link works again.
+        this.router.navigate([], { queryParams: { sla: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
     this.sub = this.data.watch().subscribe({
       next: d => {
         this.loading = false;
@@ -185,12 +191,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const st = new Map<string, string>();
         this.all.forEach(t => st.set(t.state, t.stateCode));
         this.states = Array.from(st, ([name, code]) => ({ name, code })).sort((a, b) => a.name.localeCompare(b.name));
+        const want = this.route.snapshot.queryParamMap.get('saved');
+        const hit = want ? this.saved.find(x => x.name === want) : undefined;
+        if (hit) { this.F = { ...this.blankFilters(), ...JSON.parse(JSON.stringify(hit.f)) }; this.router.navigate([], { queryParams: { saved: null }, queryParamsHandling: 'merge', replaceUrl: true }); }
         this.render();
       },
       error: err => { this.loading = false; this.error = err?.message || 'Could not load work orders.'; }
     });
   }
-  ngOnDestroy(): void { this.sub?.unsubscribe(); }
+  private qsub?: Subscription;
+  ngOnDestroy(): void { this.sub?.unsubscribe(); this.qsub?.unsubscribe(); }
 
   @HostListener('document:keydown.escape') onEscape(): void {
     this.expOpen = this.customizeOpen = this.saveOpen = false;
