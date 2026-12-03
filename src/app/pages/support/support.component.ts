@@ -31,7 +31,7 @@ const FAQS: [string, string][] = [
           <div class="ccard hot">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
             <b>Email to service desk</b><span>Include your work order number</span>
-            <span class="addr">{{ email }}</span><button type="button" class="copy" (click)="copy(email)">Copy address</button>
+            <span class="addr">{{ email }}</span><button type="button" class="copy" (click)="copy(email)">Copy email</button>
           </div>
         </div>
         <label class="helpsearch">

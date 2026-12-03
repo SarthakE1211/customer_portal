@@ -121,4 +121,5 @@ export class ApiService {
   }
   settings() { return this.post(this.api + 'profile/getSettings'); }
   saveSettings(body: object) { return this.post(this.api + 'profile/saveSettings', body); }
+  notifications(limit = 20) { return this.post(this.api + 'profile/getNotifications', { limit }); }
 }

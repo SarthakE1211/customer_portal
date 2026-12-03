@@ -31,6 +31,19 @@
 .bell { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface, #fff); color: var(--fg); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
 .bell:hover { background: var(--surface-2, #f4f4f5); }
 .bell svg { width: 20px; height: 20px; }
+.bellwrap { position: relative; flex-shrink: 0; }
+.bell { position: relative; }
+.badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #c4122f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid #fff; }
+.notepanel { position: absolute; right: 0; top: calc(100% + 8px); width: 340px; max-width: calc(100vw - 32px); max-height: 420px; overflow: auto; background: #fff; border: 1px solid var(--line, #e6e1e1); border-radius: 12px; box-shadow: 0 10px 30px rgba(60,20,25,.15); z-index: 1000; color: #1d1617; }
+.nphead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid #efebeb; position: sticky; top: 0; background: #fff; }
+.nprefresh { border: 0; background: none; color: #c4122f; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.npmsg { margin: 0; padding: 18px 14px; font-size: 13px; color: #6f6566; }
+.nplist { list-style: none; margin: 0; padding: 0; }
+.nplist li { display: flex; flex-direction: column; gap: 3px; padding: 11px 14px; border-bottom: 1px solid #efebeb; font-size: 13px; }
+.nplist li:last-child { border-bottom: 0; }
+.nplist li.new { background: #fde9ec; }
+.nplist li span { color: #4a4142; line-height: 1.45; }
+.nplist small { color: #a39a9b; font-size: 11.5px; }
 
 
 /* Reports hover dropdown */
