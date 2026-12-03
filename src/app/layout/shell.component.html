@@ -6,7 +6,7 @@
     <a routerLink="/dashboard" routerLinkActive="on">Dashboard</a>
     <a routerLink="/work-orders" routerLinkActive="on">Work orders</a>
     <div class="navdd" (mouseenter)="repOpen = true" (mouseleave)="repOpen = false" (focusin)="repOpen = true" (focusout)="onRepBlur($event)">
-      <a routerLink="/reports" routerLinkActive="on" aria-haspopup="true" [attr.aria-expanded]="repOpen" (click)="repOpen = false">Reports
+      <a role="button" tabindex="0" class="ddtrigger" [class.on]="onReports" aria-haspopup="true" [attr.aria-expanded]="repOpen" (click)="repOpen = !repOpen" (keydown.enter)="repOpen = !repOpen">Reports
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
       <div class="ddpanel" *ngIf="repOpen" role="menu">
         <div class="ddhead"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></i>Order Reports</div>
@@ -23,15 +23,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
       <span class="badge" *ngIf="unread">{{ unread > 9 ? '9+' : unread }}</span>
     </button>
-    <div class="notepanel" *ngIf="bellOpen" role="dialog" aria-label="Notifications">
-      <div class="nphead"><b>Notifications</b><button type="button" class="nprefresh" (click)="loadNotes()">Refresh</button></div>
-      <p class="npmsg" *ngIf="notesLoading">Loading…</p>
-      <p class="npmsg" *ngIf="!notesLoading && notesError">Couldn't load notifications. Try Refresh.</p>
-      <p class="npmsg" *ngIf="!notesLoading && !notesError && !notes.length">No notifications yet.</p>
-      <ul class="nplist" *ngIf="notes.length">
-        <li *ngFor="let n of notes" [class.new]="isNew(n)"><b>{{ n.title }}</b><span>{{ n.text }}</span><small *ngIf="n.when">{{ n.when }}</small></li>
-      </ul>
-    </div>
   </div>
   <button class="avatar" type="button" (click)="openProfile()" [title]="session.session?.name || session.session?.email || 'Profile'" aria-label="Open profile">{{ initials }}</button>
 </header>
@@ -39,3 +30,40 @@
 <router-outlet></router-outlet>
 
 <cp-profile-drawer *ngIf="drawerOpen" (closed)="drawerOpen = false"></cp-profile-drawer>
+
+<div class="ndmask" *ngIf="bellOpen" (click)="bellOpen = false"></div>
+<aside class="ndrawer" *ngIf="bellOpen" role="dialog" aria-label="Notifications">
+  <div class="ndhead">
+    <button type="button" class="ndclose" aria-label="Close notifications" (click)="bellOpen = false">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+    <h2>Notifications</h2>
+  </div>
+  <div class="ndbody">
+    <div class="ndtabs">
+      <button type="button" *ngFor="let t of noteTabs" [class.active]="noteTab === t.key" (click)="noteTab = t.key">{{ t.label }}</button>
+    </div>
+    <input class="ndsearch" type="text" [(ngModel)]="noteQ" placeholder="Search notifications" aria-label="Search notifications" autocomplete="off">
+    <ng-container *ngIf="!notesLoading && shownNotes.length; else ndEmpty">
+      <div class="ndlist">
+        <div class="ndcard" *ngFor="let n of shownNotes" [class.new]="isNew(n)">
+          <div class="ndicon" [ngClass]="noteIconClass(n)">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h6v3H9z"/><path d="M9 5H6v16h12V5h-3"/><path d="m9 13 2 2 4-4"/></svg>
+          </div>
+          <div class="ndtext">
+            <span class="ndtitle">{{ n.title.length > 60 ? (n.title | slice:0:60) + '...' : n.title }}</span>
+            <p class="nddesc">{{ n.text }}</p>
+            <p class="nddate" *ngIf="n.when">{{ n.when }}</p>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+    <ng-template #ndEmpty>
+      <p class="npmsg" *ngIf="notesError && !notesLoading">Could not load notifications. <button type="button" class="nprefresh" (click)="loadNotes()">Try again</button></p>
+      <div class="ndempty" *ngIf="!notesError || notesLoading">
+        <span class="nddots"><i></i><i></i><i></i><i></i></span>
+        <h3>{{ notesLoading ? 'Loading…' : 'Notifications Not Available' }}</h3>
+      </div>
+    </ng-template>
+  </div>
+</aside>

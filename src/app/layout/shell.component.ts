@@ -1,5 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
-import { AsyncPipe, NgFor, NgIf } from '@angular/common';
+import { AsyncPipe, NgClass, NgFor, NgIf, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Observable, catchError, map, of } from 'rxjs';
@@ -10,12 +10,12 @@ import { SessionService } from '../core/session.service';
 import { GROUPS } from '../pages/menu/menu.component';
 import { ProfileDrawerComponent } from './profile-drawer.component';
 
-export interface Note { id: number; title: string; text: string; when: string; }
+export interface Note { id: number; title: string; text: string; when: string; type: string; }
 
 @Component({
   selector: 'cp-shell',
   standalone: true,
-  imports: [NgIf, NgFor, AsyncPipe, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, ProfileDrawerComponent],
+  imports: [NgIf, NgFor, NgClass, SlicePipe, AsyncPipe, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, ProfileDrawerComponent],
   templateUrl: './shell.component.html',
   styleUrls: ['./shell.component.css']
 })
@@ -23,6 +23,22 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Bell: the user's in-app notifications, polled every minute. */
   bellOpen = false;
   notes: Note[] = [];
+  /** Same filter buttons as the admin panel's drawer (NOTIFICATION_TYPE codes). */
+  readonly noteTabs = [
+    { key: 'All', label: 'All', types: [] as string[] },
+    { key: 'O', label: 'Work Order', types: ['O', 'J'] },
+    { key: 'PJ', label: 'Pending Work Order', types: ['PJ'] },
+    { key: 'TA', label: 'Approval Requests', types: ['TA', 'CA'] },
+    { key: 'IR', label: 'Inventory Requests', types: ['IR'] },
+    { key: 'F', label: 'Feedbacks', types: ['F'] }
+  ];
+  noteTab = 'All';
+  noteQ = '';
+  get shownNotes(): Note[] {
+    const types = this.noteTabs.find(t => t.key === this.noteTab)?.types || [];
+    const q = this.noteQ.trim().toLowerCase();
+    return this.notes.filter(n => (!types.length || types.includes(n.type)) && (!q || (n.title + ' ' + n.text).toLowerCase().includes(q)));
+  }
   notesLoading = false;
   notesError = false;
   private lastSeen = 0;
@@ -37,6 +53,8 @@ export class ShellComponent implements OnInit, OnDestroy {
   onRepBlur(ev: FocusEvent): void {
     if (!(ev.currentTarget as HTMLElement).contains(ev.relatedTarget as Node)) this.repOpen = false;
   }
+  /** Highlight Reports while any report page is open (the tab itself only opens the menu). */
+  get onReports(): boolean { return this.router.url.startsWith('/reports'); }
   search = '';
   readonly version = environment.version;
   /** Shown under the user's name, as in the admin header. */
@@ -53,7 +71,7 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   loadNotes(): void {
     this.notesLoading = !this.notes.length;
-    this.api.notifications(20).subscribe({
+    this.api.notifications(50).subscribe({
       next: (r: any) => {
         this.notesLoading = false;
         if (r?.code !== 200) { this.notesError = true; return; }
@@ -62,11 +80,19 @@ export class ShellComponent implements OnInit, OnDestroy {
           id: Number(n.ID) || 0,
           title: n.TITLE || 'Notification',
           text: n.DESCRIPTION || '',
-          when: n.CREATED_MODIFIED_DATE || n.CREATED_DATETIME || n.CREATED_DATE || ''
+          type: String(n.NOTIFICATION_TYPE || ''),
+          when: this.fmtWhen(n.CREATED_MODIFIED_DATE || n.CREATED_DATETIME || n.CREATED_DATE)
         }));
       },
       error: () => { this.notesLoading = false; this.notesError = true; }
     });
+  }
+
+  private fmtWhen(v: any): string {
+    const d = v ? new Date(v) : null;
+    return d && !isNaN(d.getTime())
+      ? d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '';
   }
 
   toggleBell(): void {
@@ -78,12 +104,20 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.lastSeen = top;
     try { localStorage.setItem(this.seenKey, String(top)); } catch { /* private mode */ }
   }
+  /** Icon colour, same rules as the admin panel's drawer. */
+  noteIconClass(n: Note): string {
+    const t = n.title.toLowerCase();
+    if (t.includes('order')) return 'ic-order';
+    if (t.includes('job')) return t.includes('completed') ? 'ic-completed' : 'ic-job';
+    if (t.includes('inventory') || t.includes('payment')) return t.includes('low stock alert') ? 'ic-alert' : 'ic-inventory';
+    if (t.includes('happy code')) return 'ic-code';
+    if (t.includes('ticket')) return 'ic-ticket';
+    if (t.includes('feedback')) return 'ic-feedback';
+    if (t.includes('cancel')) return 'ic-alert';
+    return 'ic-default';
+  }
   isNew(n: Note): boolean { return n.id > this.lastSeen; }
 
-  @HostListener('document:click', ['$event'])
-  onDocClick(ev: MouseEvent): void {
-    if (this.bellOpen && !(ev.target as HTMLElement)?.closest?.('.bellwrap')) this.bellOpen = false;
-  }
   @HostListener('document:keydown.escape') onEsc(): void { this.bellOpen = false; }
 
   get initials(): string {

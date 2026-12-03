@@ -43,21 +43,6 @@ const FAQS: [string, string][] = [
         </div>
         <p class="none" *ngIf="!faqs.length">No answers match that search. Email the service desk and we'll help.</p>
       </div>
-      <div class="col">
-        <button type="button" class="panel kb" (click)="toast.show('The knowledge base opens in the Vantage help centre')">
-          <span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 7h7M8 11h7"/></svg></span>
-          <span class="grow"><b>Knowledge base</b><small>{{ allFaqCount }} answers on dispatch, SLAs and billing</small></span><span class="chev">›</span>
-        </button>
-        <section class="panel hours"><b class="ht">Your support details</b>
-          <div><span>Account</span><b>{{ customerName || '—' }}</b></div>
-          <div><span>Service desk hours</span><b>24×7</b></div>
-          <div><span>P1 response target</span><b>Within 4 h</b></div>
-          <div><span>P2 response target</span><b>Within 8 h</b></div>
-          <div><span>Open work orders</span><b>{{ open === null ? '…' : nf(open) }}</b></div>
-        </section>
-        <a class="btn primary" routerLink="/raise-ticket">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Raise a ticket</a>
-      </div>
     </div>
   </main>`,
   styles: [`
@@ -65,7 +50,7 @@ const FAQS: [string, string][] = [
   .wrap{max-width:1280px;margin:0 auto;padding:20px 24px 48px;display:flex;flex-direction:column;gap:18px;color:var(--fg)}
   .pghead h1{margin:0;font-size:22px;font-weight:600}.pghead p{margin:3px 0 0;font-size:13px;color:var(--muted)}
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(60,20,25,.06),0 4px 14px rgba(60,20,25,.05)}
-  .supgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+  .supgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
   .col{display:flex;flex-direction:column;gap:14px}
   .contacts{display:grid;grid-template-columns:1fr;gap:12px}
   .ccard.hot{padding:14px 20px;gap:4px}
