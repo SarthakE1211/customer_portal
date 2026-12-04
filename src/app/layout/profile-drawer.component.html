@@ -87,10 +87,6 @@
             <button class="switch" type="button" [class.on]="settings.EMAIL_WORK_ORDER_UPDATES" (click)="toggle('EMAIL_WORK_ORDER_UPDATES')" aria-label="Email updates"><span></span></button>
           </div>
           <div class="item">
-            <span class="grow"><b>Chat messages</b><small>Replies from the service desk on your tickets</small></span>
-            <button class="switch" type="button" [class.on]="settings.CHAT_MESSAGES" (click)="toggle('CHAT_MESSAGES')" aria-label="Chat messages"><span></span></button>
-          </div>
-          <div class="item">
             <span class="grow"><b>Quiet hours</b><small>No push or SMS between these times</small></span>
             <input class="input time" type="time" [(ngModel)]="settings.QUIET_HOURS_START" (change)="saveSettings()" aria-label="Quiet hours start">
             <span class="muted">to</span>
