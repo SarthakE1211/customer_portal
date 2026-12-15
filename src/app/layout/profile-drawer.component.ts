@@ -91,6 +91,7 @@ export class ProfileDrawerComponent implements OnInit {
   toggle(key: 'EMAIL_WORK_ORDER_UPDATES' | 'CHAT_MESSAGES' | 'COMPACT_DENSITY'): void {
     if (!this.settings) return;
     this.settings[key] = this.settings[key] ? 0 : 1;
+    if (key === 'COMPACT_DENSITY') document.body.classList.toggle('cp-compact', !!this.settings[key]);
     this.saveSettings(key === 'EMAIL_WORK_ORDER_UPDATES'
       ? (this.settings[key] ? 'Email notifications turned on' : 'Email notifications turned off')
       : 'Settings saved');

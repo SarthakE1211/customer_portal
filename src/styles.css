@@ -263,3 +263,8 @@ table { border-collapse: collapse; }
 .map-info-window1 { width: 200px !important; padding: 6px !important; font-size: 11px !important; color: #333 !important; }
 .map-info-window1 h6 { margin: 0 0 5px 0 !important; font-size: 11px !important; }
 .map-info-window1 p { margin: 0 !important; font-size: 11px !important; }
+
+/* "Compact tables" setting (Settings > Preferences): tighter rows so more fit on screen. */
+body.cp-compact table th,
+body.cp-compact table td { padding-top: 4px !important; padding-bottom: 4px !important; font-size: 12.5px !important; line-height: 1.3 !important; }
+body.cp-compact table tr { height: auto !important; }

@@ -14,9 +14,6 @@
     <button class="btn" type="button" (click)="schedule()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Schedule
     </button>
-    <a class="btn primary" routerLink="/raise-ticket">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Raise a ticket
-    </a>
     <div class="exp">
       <button class="btn primary" type="button" aria-haspopup="dialog" [attr.aria-expanded]="expOpen" (click)="expOpen = !expOpen" [disabled]="loading || !!error">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export

@@ -60,11 +60,16 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Shown under the user's name, as in the admin header. */
   customerName$: Observable<string> = this.data.watch().pipe(map(d => d.customerName), catchError(() => of('')));
 
+  custLogo = '';
+  custName = '';
   constructor(public session: SessionService, public data: DataService, private router: Router, private api: ApiService) {}
 
   ngOnInit(): void {
     try { this.lastSeen = Number(localStorage.getItem(this.seenKey)) || 0; } catch { this.lastSeen = 0; }
     this.loadNotes();
+    this.api.viewer().subscribe({ next: (r: any) => { if (r?.code === 200) { this.custLogo = r.data?.CUSTOMER_LOGO_URL || ''; this.custName = r.data?.CUSTOMER_BRAND_NAME || ''; } }, error: () => {} });
+    // Apply the saved "Compact tables" setting on every page.
+    this.api.settings().subscribe({ next: (r: any) => { if (r?.code === 200) document.body.classList.toggle('cp-compact', !!r.data?.COMPACT_DENSITY); }, error: () => {} });
     this.poll = setInterval(() => this.loadNotes(), 60000);
   }
   ngOnDestroy(): void { if (this.poll) clearInterval(this.poll); }
