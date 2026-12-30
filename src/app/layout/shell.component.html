@@ -1,10 +1,11 @@
 <!-- Header: app bar from the dashboard design. -->
 <header class="appbar">
   <a routerLink="/dashboard" class="logo" aria-label="Vantage home"><img src="assets/Vantage_Logo.png" alt="Vantage"></a>
-  <!-- Customer brand slot: blank until the backend sends CUSTOMER_LOGO_URL / CUSTOMER_BRAND_NAME (profile/getViewer). -->
-  <div class="custbrand">
-    <img *ngIf="custLogo" [src]="custLogo" alt="" (error)="custLogo = ''">
-    <b *ngIf="custName">{{ custName }}</b>
+  <!-- SI and end client: logos (profile/getCustomers), then the name. -->
+  <div class="custbrand" *ngIf="{ v: brands$ | async } as b">
+    <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.si }"></ng-container>
+    <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.client }"></ng-container>
+    <b *ngIf="b.v?.client || b.v?.si as named" [attr.title]="named.name">{{ named.name }}</b>
   </div>
   <nav class="topnav" aria-label="Main">
     <a routerLink="/dashboard" routerLinkActive="on">Dashboard</a>
@@ -30,6 +31,14 @@
   </div>
   <button class="avatar" type="button" (click)="openProfile()" [title]="session.session?.name || session.session?.email || 'Profile'" aria-label="Open profile">{{ initials }}</button>
 </header>
+
+<!-- A logo that cannot be loaded falls back to the initials. -->
+<ng-template #cobrand let-brand>
+  <span *ngIf="brand" class="cobrand" [class.has]="brand.logo" [attr.title]="brand.name">
+    <img *ngIf="brand.logo; else noLogo" [src]="brand.logo" [alt]="brand.name + ' logo'" (error)="brand.logo = ''">
+    <ng-template #noLogo>{{ brand.initials }}</ng-template>
+  </span>
+</ng-template>
 
 <router-outlet></router-outlet>
 

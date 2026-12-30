@@ -16,6 +16,11 @@ export interface CustomerOption {
   SALUTATION?: string;
   MOBILE_NO?: string;
   EMAIL?: string;
+  /** Logo file names in the CustomerProfile folder; empty when none is uploaded. */
+  LOGO?: string;
+  SI_ID?: number | null;
+  SI_NAME?: string;
+  SI_LOGO?: string;
 }
 
 export interface PortalData {
