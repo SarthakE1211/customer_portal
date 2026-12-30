@@ -1,21 +1,23 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
-import { AsyncPipe, NgClass, NgFor, NgIf, SlicePipe } from '@angular/common';
+import { AsyncPipe, NgClass, NgFor, NgIf, NgTemplateOutlet, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, combineLatest, map, of } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { ApiService } from '../core/api.service';
-import { DataService } from '../core/data.service';
+import { CustomerOption, DataService } from '../core/data.service';
 import { SessionService } from '../core/session.service';
 import { GROUPS } from '../pages/menu/menu.component';
 import { ProfileDrawerComponent } from './profile-drawer.component';
 
 export interface Note { id: number; title: string; text: string; when: string; type: string; }
+/** One company in the header: its logo, or its initials when it has none. */
+interface Brand { name: string; logo: string; initials: string; }
 
 @Component({
   selector: 'cp-shell',
   standalone: true,
-  imports: [NgIf, NgFor, NgClass, SlicePipe, AsyncPipe, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, ProfileDrawerComponent],
+  imports: [NgIf, NgFor, NgClass, NgTemplateOutlet, SlicePipe, AsyncPipe, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, ProfileDrawerComponent],
   templateUrl: './shell.component.html',
   styleUrls: ['./shell.component.css']
 })
@@ -60,19 +62,40 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Shown under the user's name, as in the admin header. */
   customerName$: Observable<string> = this.data.watch().pipe(map(d => d.customerName), catchError(() => of('')));
 
-  custLogo = '';
-  custName = '';
+  /** SI and end client shown in the header; either is null when the viewer's customers do not share one. */
+  brands$: Observable<{ si: Brand | null; client: Brand | null }> = combineLatest([this.data.selectedCustomer$, this.data.customers()]).pipe(
+    map(([selected, customers]) => this.brandsOf(selected ? customers.filter(c => c.ID === selected) : customers)),
+    catchError(() => of({ si: null, client: null }))
+  );
+
   constructor(public session: SessionService, public data: DataService, private router: Router, private api: ApiService) {}
 
   ngOnInit(): void {
     try { this.lastSeen = Number(localStorage.getItem(this.seenKey)) || 0; } catch { this.lastSeen = 0; }
     this.loadNotes();
-    this.api.viewer().subscribe({ next: (r: any) => { if (r?.code === 200) { this.custLogo = r.data?.CUSTOMER_LOGO_URL || ''; this.custName = r.data?.CUSTOMER_BRAND_NAME || ''; } }, error: () => {} });
     // Apply the saved "Compact tables" setting on every page.
     this.api.settings().subscribe({ next: (r: any) => { if (r?.code === 200) document.body.classList.toggle('cp-compact', !!r.data?.COMPACT_DENSITY); }, error: () => {} });
     this.poll = setInterval(() => this.loadNotes(), 60000);
   }
   ngOnDestroy(): void { if (this.poll) clearInterval(this.poll); }
+
+  private brandsOf(customers: CustomerOption[]): { si: Brand | null; client: Brand | null } {
+    // Child accounts sit under their parent, so only the top accounts count.
+    const ids = new Set(customers.map(c => c.ID));
+    const top = customers.filter(c => !c.PARENT_CUSTOMER_ID || !ids.has(c.PARENT_CUSTOMER_ID));
+    const first = top[0];
+    if (!first) return { si: null, client: null };
+    const oneSi = !!first.SI_ID && top.every(c => c.SI_ID === first.SI_ID);
+    return {
+      si: oneSi ? this.brand(first.SI_NAME || '', first.SI_LOGO) : null,
+      client: top.length === 1 ? this.brand(first.NAME, first.LOGO) : null
+    };
+  }
+
+  private brand(name: string, logo?: string): Brand {
+    const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || '?';
+    return { name, logo: logo ? this.api.staticUrl('CustomerProfile', logo) : '', initials };
+  }
 
   loadNotes(): void {
     this.notesLoading = !this.notes.length;
