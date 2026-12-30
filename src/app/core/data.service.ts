@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, finalize, map, shareReplay, switchMap } from 'rxjs';
+import { BehaviorSubject, Observable, finalize, map, shareReplay, switchMap, tap } from 'rxjs';
 import { ApiService } from './api.service';
 import { STATE_CODES, monthKey, titleCase } from './format';
 import { Priority, RemoteArea, STAGE_BY_STATUS, Ticket } from './models';
@@ -34,10 +34,13 @@ export interface PortalData {
  * the dashboard, work orders and reports pages. Staff users can narrow it to one of the
  * customers they are mapped to; customer accounts always get their own account plus children.
  */
+/** The customer picked in the header, kept for this tab so a refresh does not lose it. */
+const CUSTOMER_KEY = 'cp_customer';
+
 @Injectable({ providedIn: 'root' })
 export class DataService {
   /** Customer picked in the header (staff only). null = every customer in scope. */
-  readonly selectedCustomer$ = new BehaviorSubject<number | null>(null);
+  readonly selectedCustomer$ = new BehaviorSubject<number | null>(Number(sessionStorage.getItem(CUSTOMER_KEY)) || null);
   loading = false;
 
   private cache$: Observable<PortalData> | null = null;
@@ -77,6 +80,8 @@ export class DataService {
 
   selectCustomer(id: number | null): void {
     this.reload();
+    if (id) sessionStorage.setItem(CUSTOMER_KEY, String(id));
+    else sessionStorage.removeItem(CUSTOMER_KEY);
     this.selectedCustomer$.next(id);
   }
 
@@ -89,6 +94,11 @@ export class DataService {
     if (!this.customers$) {
       this.customers$ = this.api.customers().pipe(
         map((res: any) => (res?.code === 200 ? res.data : []) as CustomerOption[]),
+        // A remembered customer the user is no longer mapped to falls back to all customers.
+        tap(list => {
+          const picked = this.selectedCustomer$.value;
+          if (picked && list.length && !list.some(c => c.ID === picked)) this.selectCustomer(null);
+        }),
         shareReplay(1)
       );
     }
@@ -98,6 +108,7 @@ export class DataService {
   clear(): void {
     this.cache$ = null;
     this.customers$ = null;
+    sessionStorage.removeItem(CUSTOMER_KEY);
     this.selectedCustomer$.next(null);
   }
 }

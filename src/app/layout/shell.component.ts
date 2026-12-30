@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { AsyncPipe, NgClass, NgFor, NgIf, NgTemplateOutlet, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -13,6 +13,7 @@ import { ProfileDrawerComponent } from './profile-drawer.component';
 export interface Note { id: number; title: string; text: string; when: string; type: string; }
 /** One company in the header: its logo, or its initials when it has none. */
 interface Brand { name: string; logo: string; initials: string; }
+interface CustomerChoice { id: number; si: string; brand: Brand; }
 
 @Component({
   selector: 'cp-shell',
@@ -68,7 +69,29 @@ export class ShellComponent implements OnInit, OnDestroy {
     catchError(() => of({ si: null, client: null }))
   );
 
-  constructor(public session: SessionService, public data: DataService, private router: Router, private api: ApiService) {}
+  /** Customer picker, for a user mapped to more than one customer. */
+  pickOpen = false;
+  pickQ = '';
+  choices: CustomerChoice[] = [];
+  get shownChoices(): CustomerChoice[] {
+    const q = this.pickQ.trim().toLowerCase();
+    return q ? this.choices.filter(c => (c.brand.name + ' ' + c.si).toLowerCase().includes(q)) : this.choices;
+  }
+  private choicesSub = this.data.customers().subscribe({
+    next: list => (this.choices = list.map(c => ({ id: c.ID, si: c.SI_NAME || '', brand: this.brand(c.NAME || '', c.LOGO) }))),
+    error: () => {}
+  });
+
+  constructor(public session: SessionService, public data: DataService, private router: Router, private api: ApiService, private host: ElementRef<HTMLElement>) {}
+
+  togglePick(): void { this.pickOpen = !this.pickOpen; this.pickQ = ''; }
+  pick(id: number | null): void {
+    this.pickOpen = false;
+    if (id !== this.data.selectedCustomer$.value) this.data.selectCustomer(id);
+  }
+  @HostListener('document:click', ['$event']) onDocClick(ev: Event): void {
+    if (this.pickOpen && !this.host.nativeElement.querySelector('.custbrand')?.contains(ev.target as Node)) this.pickOpen = false;
+  }
 
   ngOnInit(): void {
     try { this.lastSeen = Number(localStorage.getItem(this.seenKey)) || 0; } catch { this.lastSeen = 0; }
@@ -77,7 +100,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.api.settings().subscribe({ next: (r: any) => { if (r?.code === 200) document.body.classList.toggle('cp-compact', !!r.data?.COMPACT_DENSITY); }, error: () => {} });
     this.poll = setInterval(() => this.loadNotes(), 60000);
   }
-  ngOnDestroy(): void { if (this.poll) clearInterval(this.poll); }
+  ngOnDestroy(): void { this.choicesSub.unsubscribe(); if (this.poll) clearInterval(this.poll); }
 
   private brandsOf(customers: CustomerOption[]): { si: Brand | null; client: Brand | null } {
     // Child accounts sit under their parent, so only the top accounts count.
@@ -146,7 +169,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
   isNew(n: Note): boolean { return n.id > this.lastSeen; }
 
-  @HostListener('document:keydown.escape') onEsc(): void { this.bellOpen = false; }
+  @HostListener('document:keydown.escape') onEsc(): void { this.bellOpen = false; this.pickOpen = false; }
 
   get initials(): string {
     const name = this.session.session?.name || this.session.session?.email || '?';

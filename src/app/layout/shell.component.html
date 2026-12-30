@@ -1,11 +1,31 @@
 <!-- Header: app bar from the dashboard design. -->
 <header class="appbar">
   <a routerLink="/dashboard" class="logo" aria-label="Vantage home"><img src="assets/Vantage_Logo.png" alt="Vantage"></a>
-  <!-- SI and end client: logos (profile/getCustomers), then the name. -->
-  <div class="custbrand" *ngIf="{ v: brands$ | async } as b">
-    <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.si }"></ng-container>
-    <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.client }"></ng-container>
-    <b *ngIf="b.v?.client || b.v?.si as named" [attr.title]="named.name">{{ named.name }}</b>
+  <!-- SI and end client: logos (profile/getCustomers), then the name. With several customers it opens the picker. -->
+  <div class="custbrand" *ngIf="{ v: brands$ | async, picked: data.selectedCustomer$ | async } as b">
+    <button type="button" class="custbtn" *ngIf="choices.length > 1; else oneCustomer" [class.nologo]="!b.v?.si && !b.v?.client"
+      aria-haspopup="true" [attr.aria-expanded]="pickOpen" (click)="togglePick()">
+      <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.si }"></ng-container>
+      <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.client }"></ng-container>
+      <b [attr.title]="b.v?.client?.name">{{ b.v?.client?.name || 'All customers' }}</b>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <ng-template #oneCustomer>
+      <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.si }"></ng-container>
+      <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: b.v?.client }"></ng-container>
+      <b *ngIf="b.v?.client || b.v?.si as named" [attr.title]="named.name">{{ named.name }}</b>
+    </ng-template>
+    <div class="custpanel" *ngIf="pickOpen">
+      <input *ngIf="choices.length > 6" type="text" [(ngModel)]="pickQ" placeholder="Search customers" aria-label="Search customers" autocomplete="off">
+      <div class="custlist">
+        <button type="button" *ngIf="!pickQ.trim()" [class.on]="!b.picked" [attr.aria-pressed]="!b.picked" (click)="pick(null)"><span class="custtext">All customers<small>{{ choices.length }} customers</small></span></button>
+        <button type="button" *ngFor="let c of shownChoices" [class.on]="b.picked === c.id" [attr.aria-pressed]="b.picked === c.id" (click)="pick(c.id)">
+          <ng-container *ngTemplateOutlet="cobrand; context: { $implicit: c.brand }"></ng-container>
+          <span class="custtext">{{ c.brand.name }}<small *ngIf="c.si">{{ c.si }}</small></span>
+        </button>
+        <p *ngIf="!shownChoices.length">No customer found.</p>
+      </div>
+    </div>
   </div>
   <nav class="topnav" aria-label="Main">
     <a routerLink="/dashboard" routerLinkActive="on">Dashboard</a>
